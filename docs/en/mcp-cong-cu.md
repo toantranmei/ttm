@@ -175,20 +175,31 @@ of: …``. A database row also has `<properties>{…}</properties>`. Structured:
 parent, properties?, markdown, truncated, unknown_block_ids}` or `{"kind": "database", id, title, url, properties[],
 views[]}`.
 
-The text for a database is a `| Property | Type |` table.
+Structured for a database: `{"kind": "database", id, title, icon, url, locked, properties[{id, name, type,
+options?, config}], views[{id, name, type, config}]}`. The text for a database lists one line per property (name, type,
+`read-only` for computed types, id, options, and the useful config: formula expression, relation target and two-way,
+rollup relation/target/fn, number format, unique_id prefix), then one line per view (name, type, id, config with
+property ids shown as names, column widths left out):
+
+```text
+- **Total** (formula, read-only) id `0190f3c2-…`: expression: `prop("Price") * prop("Qty")`
+- **Customer** (relation) id `0190f3c3-…`: database: `0190f3c9-…`; two-way (back property `0190f3ca-…`)
+- **By status** (board) id `0190f3c4-…`: `{"group_by":{"prop":"Status"}}`
+```
 
 Errors: `not_found` (does not exist or you cannot view it).
 
 ### notee-query-database
 
-Query a database's rows with read-only SQL or a JSON filter. Scope `notee:read`.
+Query a database's rows with read-only SQL, a JSON filter, or neither to list every row (paged). Scope
+`notee:read`.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `database` | string | yes | Id or URL |
-| `sql` | string | one of the two | `SELECT … FROM rows …`; columns are property names |
-| `filter` | object | one of the two | `{"and": [{"property", "op", "value"}]}` |
-| `sorts` | array | | With `filter`: `[{"property": "Due", "direction": "asc"}]` |
+| `sql` | string | | `SELECT … FROM rows …`; columns are property names; not with `filter` |
+| `filter` | object | | `{"and": [{"property", "op", "value"}]}` |
+| `sorts` | array | | Without `sql`: `[{"property": "Due", "direction": "asc"}]` |
 | `page_size` | integer | | 1–100 (default 100) |
 | `cursor` | string | | `next_cursor` from the previous page |
 
@@ -201,10 +212,11 @@ Query a database's rows with read-only SQL or a JSON filter. Scope `notee:read`.
 ```
 
 `filter` operators: `eq`, `neq`, `contains`, `not_contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt`, `lte`,
-`in`, `not_in`, `contains_all`, `is_empty`, `is_not_empty`, `between`, `is_relative`. SQL and filter rules:
-[Notee](notee.md).
+`in`, `not_in`, `contains_all`, `is_empty`, `is_not_empty`, `before`, `after`, `between` (`value`: `[from, to]`),
+`is_relative` (`value`: `today`, `tomorrow`, `yesterday`, `this_week`, `past_week`, `next_week`, `this_month`,
+`past_month`, `next_month`, `past_year`, `next_year`). SQL and filter rules: [Notee](notee.md).
 
-Errors: `invalid_params` when both are missing or both are given; `sql_syntax`, `sql_not_select`, `sql_table`,
+Errors: `invalid_params` when both `sql` and `filter` are given; `sql_syntax`, `sql_not_select`, `sql_table`,
 `sql_function`, `sql_forbidden`, `sql_error`, `bad_request` (`unknown_prop`, `filter_shape`, `invalid_cursor`),
 `query_timeout`, `result_too_large`, `query_busy`, `sql_sandbox_unavailable`.
 
@@ -301,26 +313,98 @@ Result: `{id, title, url}` of the copy.
 
 ### notee-create-database
 
-Create a database. Scope `notee:write`.
+Create a database with an icon, properties and views. Scope `notee:write`. Types, `config` and formulas:
+[Properties, views and formulas](#properties-views-and-formulas).
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `parent` | object | yes | Exactly one of `page_id`, `database_id`, `workspace_id` |
 | `title` | string | yes | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; options are names; types: `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `relation`, `created_time`, `last_edited_time`, `created_by`, `last_edited_by`, `unique_id` |
+| `icon` | string | | Emoji |
+| `properties` | array | | Properties besides the title: `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; options are names |
+| `views` | array | | Default: one table. `[{"name": "Board", "type": "board", "config": {"group_by": {"prop": "Status"}}}]` |
 
 Result: `{id, title, url}`.
 
 ### notee-update-database
 
-Add, change and remove properties and views, rename the database. Scope `notee:write`.
+Add, change and remove properties and views, rename the database or set its icon, in one call. Scope `notee:write`.
+Read the database with `notee-fetch` first for the current names, ids and config.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `database` | string | yes | Id or URL |
-| `changes` | object | yes | `{"title": "…", "properties": [...], "views": [...]}`. A property is found by `name` (or `id`) and created when missing (then `type` is required): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` adds or sets options, `{"name": "Status", "rename": "State"}` renames, `{"name": "Old", "delete": true}` removes. Views alike: `{"name": "Board", "type": "board"}`, with `rename`, `config` or `delete` |
+| `changes` | object | yes | `{"title"?: "…", "icon"?: "🧾", "properties"?: [...], "views"?: [...]}`. A property is found by `name` (or `id`) and created when missing (then `type` is required): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` adds or sets options, `{"name": "Status", "rename": "State"}` renames, `{"name": "Old", "delete": true}` removes. Views alike: `{"name": "Board", "type": "board"}`, with `rename`, `config` or `delete` |
 
 Result: the server's response (JSON).
+
+### Properties, views and formulas
+
+For `notee-create-database` (`properties`, `views`) and `notee-update-database` (`changes.properties`,
+`changes.views`). Everything that points at a property uses its **name**; the server turns names into ids.
+
+- Property: `{name, type, options?, config?}`. Change one: `{name (or id), rename?, type?, options?, config?,
+  delete?: true}`. Every database already has one `title` property; rename it with `{"name": "Task", "type": "title"}`.
+- `options` (select, multi_select, status) are an array of names: `["Todo", "Doing", "Done"]`.
+
+| Type | `config` |
+| --- | --- |
+| `text`, `select`, `multi_select`, `status`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `button` | (none) |
+| `number` | `{"format": "number" \| "percent" \| "currency", "currency"?: "VND" \| "USD", "decimals"?: 0}` |
+| `date` | `{"time"?: true}` |
+| `relation` | `{"database_id": "<id>", "two_way"?: true}`; `two_way` also creates the back property in the other database |
+| `rollup` | `{"relation": "<relation property name>", "target": "<property name in the related database>", "fn": "count" \| "count_values" \| "sum" \| "avg" \| "min" \| "max" \| "median" \| "percent_checked" \| "show_original" \| "earliest" \| "latest" \| "range"}` (`relation_prop_id`, `target_prop_id` still accepted) |
+| `formula` | `{"expression": "prop(\"Price\") * prop(\"Qty\")"}` |
+| `unique_id` | `{"prefix"?: "TSK"}` |
+| `created_time`, `last_edited_time`, `created_by`, `last_edited_by` | (automatic) |
+
+Formulas are Notion 2.0-like: `prop("Name")`, numbers, `"text"`, `true`/`false`; operators `+ - * / % ^`,
+`== != > >= < <=`, `and or not`; `if(c, a, b)`, `ifs(c1, a, c2, b, ..., else)`; functions `length`, `upper`, `lower`,
+`trim`, `concat`, `contains`, `replace`, `replaceAll`, `slice`, `format`, `toNumber`, `round`, `floor`, `ceil`, `abs`,
+`sqrt`, `min`, `max`, `sum`, `now()`, `today()`, `dateAdd(date, n, "days" | "weeks" | "months" | "years")`,
+`dateSubtract`, `dateBetween(a, b, unit)`, `formatDate(date, "DD/MM/YYYY")`, `year`, `month`, `day`, `empty`. Examples:
+
+```text
+prop("Price") * prop("Qty")
+if(prop("Done"), "Done", "Open")
+dateBetween(prop("Due"), today(), "days")
+```
+
+- View: `{name, type, config?}`; change one: `{name (or id), rename?, type?, config?, delete?: true}`. Types: `table`,
+  `board`, `calendar`, `timeline`, `gallery`, `list`, `chart`, `pivot`, `form`, `feed`, `dashboard`.
+
+| `config` key | For | Shape |
+| --- | --- | --- |
+| `filter` | every view | as the `filter` of `notee-query-database` (`{"property", "op", "value"}`, `and`/`or`) |
+| `sorts` | every view | `[{"prop": "Due", "dir": "asc" \| "desc"}]` |
+| `visible` | every view | `["Name", "Status"]` |
+| `group_by` | board (required: select, status, person), table, list | `{"prop": "Status", "hide_empty"?: true}` |
+| `card` | board, gallery | `{"cover"?: "<files property>", "props": ["Owner"]}` |
+| `date_prop` | calendar | `"Due"` |
+| `start_prop`, `end_prop`?, `scale` | timeline | `"Start"`, `"End"`, `"day"` \| `"week"` \| `"month"` |
+| `cover`, `size` | gallery | `"<files property>"` \| `"body"`, `"s"` \| `"m"` \| `"l"` |
+| `chart`, `x`, `y`, `series`? | chart | `"bar"` \| `"line"` \| `"area"` \| `"pie"` \| `"donut"` \| `"scatter"`; `{"prop", "bucket"?: "day" \| "week" \| "month" \| "year"}`; `[{"prop"?, "fn": "count" \| "sum" \| "avg" \| "min" \| "max"}]`; a property name |
+| `rows`, `cols`, `values`, `totals`? | pivot | `["Owner"]`, `["Status"]`, `[{"prop"?, "fn"}]`, `true` |
+
+```json
+{
+  "parent": { "page_id": "0190f3b0-…" },
+  "title": "Orders",
+  "icon": "🧾",
+  "properties": [
+    { "name": "Status", "type": "status", "options": ["New", "Paid"] },
+    { "name": "Price", "type": "number", "config": { "format": "currency", "currency": "VND" } },
+    { "name": "Qty", "type": "number" },
+    { "name": "Total", "type": "formula", "config": { "expression": "prop(\"Price\") * prop(\"Qty\")" } },
+    { "name": "Customer", "type": "relation", "config": { "database_id": "0190f3c9-…", "two_way": true } },
+    { "name": "Code", "type": "unique_id", "config": { "prefix": "ORD" } }
+  ],
+  "views": [
+    { "name": "Table", "type": "table", "config": { "sorts": [{ "prop": "Code", "dir": "desc" }] } },
+    { "name": "By status", "type": "board", "config": { "group_by": { "prop": "Status" }, "card": { "props": ["Total"] } } }
+  ]
+}
+```
 
 ### notee-upsert-rows
 
@@ -331,10 +415,29 @@ Create or update 1–100 rows. Scope `notee:write`.
 | `database` | string | yes | Id or URL |
 | `rows` | array | yes | 1–100 items `{id?, values}` |
 | `rows[].id` | string | | Present: update the row; absent: create a row |
-| `rows[].values` | object | yes | Values by property name; options by name |
+| `rows[].values` | object | yes | Values by property name (table below) |
+
+| Type | Value |
+| --- | --- |
+| `title` | string, under `__title` or the title property's name |
+| `text`, `url`, `email`, `phone` | string |
+| `number` | number |
+| `checkbox` | `true` / `false` |
+| `select`, `status` | option name |
+| `multi_select` | array of option names |
+| `date` | `"2026-11-04"`, `"2026-11-04T09:00:00Z"` or `{"start", "end"}` |
+| `person` | user id or e-mail (or an array) |
+| `relation` | row id or row title in the related database (or an array) |
+| `files` | `[{"id", "name", "url"}]` |
+| `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id` | read-only |
+
+The same formats apply to `pages[].properties` of `notee-create-pages` and `properties` of `notee-update-page`.
 
 ```json
-{ "database": "0190f3c0-…", "rows": [{ "values": { "Name": "Viết changelog", "Status": "Todo" } }] }
+{ "database": "0190f3c0-…", "rows": [
+  { "values": { "__title": "Write the changelog", "Status": "Todo", "Due": "2026-11-20", "Tags": ["docs"], "Owner": "an@example.com" } },
+  { "id": "0190f3c5-…", "values": { "Status": "Done" } }
+] }
 ```
 
 Result: `{"ids": ["0190f3c7-…"]}`. Errors: `invalid_params` (`give 1 to 100 rows`), `row_deleted`, `bad_request`

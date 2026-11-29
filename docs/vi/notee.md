@@ -311,7 +311,7 @@ ttm notes query <database> --sql 'SELECT * FROM rows' --page-size 50 --cursor ey
 Trang có 1–100 dòng (mặc định 100). Kết quả JSON: `columns`, `rows` (`id`, `values` theo tên cột), `next_cursor` (`null`
 ở trang cuối). Với SQL, cột `id` rỗng nếu câu `SELECT` không chọn `id`.
 
-Ở MCP, truyền đúng **một** trong `sql` hoặc `filter` cho `notee-query-database`.
+Ở MCP, truyền `sql` hoặc `filter` cho `notee-query-database`, không cả hai; không có cả hai thì lấy mọi dòng (theo trang).
 
 ### Ghi và xoá dòng
 
