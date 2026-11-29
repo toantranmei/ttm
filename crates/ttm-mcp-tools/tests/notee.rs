@@ -102,7 +102,8 @@ async fn fetch_page_by_url_and_database_schema() {
         text.contains("<unknown url=\"x\" alt=\"sketch\"/>") && text.contains("b7"),
         "{text}"
     );
-    assert_eq!(page.structured_content.unwrap()["kind"], "page");
+    // A page is sent once, as text.
+    assert!(page.structured_content.is_none());
 
     let db = set.call("notee-fetch", args(json!({"id": DB}))).await.unwrap();
     let db = db.structured_content.unwrap();
@@ -293,4 +294,89 @@ fn spec_resource_is_listed_with_notee() {
     assert!(set.read("notee://spec/markdown").unwrap().contains("<unknown"));
     let without = ToolSet::new(HttpBackend::new(client, None), Toolsets::parse("").unwrap());
     assert!(without.resources().is_empty());
+}
+
+#[tokio::test]
+async fn chatgpt_search_and_fetch_return_json_with_urls() {
+    let (server, set) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/search"))
+        .and(query_param("q", "ke hoach"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id": PAGE, "workspace_id": "w1", "title": "Kế hoạch", "snippet": "…", "url": "https://x.y/notes/p"}
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{PAGE}/markdown")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": PAGE, "title": "Kế hoạch", "url": "https://x.y/notes/p", "markdown": "# Kế hoạch\nQuý 4",
+            "truncated": false, "unknown_block_ids": []
+        })))
+        .mount(&server)
+        .await;
+
+    let found = set
+        .call("search", args(json!({"query": "ke hoach"})))
+        .await
+        .unwrap();
+    let results = found.structured_content.clone().unwrap();
+    assert_eq!(
+        results["results"],
+        json!([{"id": PAGE, "title": "Kế hoạch", "url": "https://x.y/notes/p"}])
+    );
+    // The text is the same object as JSON (OpenAI's format).
+    let text: serde_json::Value = serde_json::from_str(&found.content[0].as_text().unwrap().text).unwrap();
+    assert_eq!(text, results);
+
+    let page = set.call("fetch", args(json!({"id": PAGE}))).await.unwrap();
+    let page = page.structured_content.unwrap();
+    assert_eq!(
+        (page["text"].as_str(), page["url"].as_str()),
+        (Some("# Kế hoạch\nQuý 4"), Some("https://x.y/notes/p"))
+    );
+}
+
+#[test]
+fn instructions_follow_the_toolsets() {
+    use ttm_mcp_tools::toolset::instructions;
+    let notee = instructions(&Toolsets::parse("notee").unwrap());
+    assert!(
+        notee.contains("notee-fetch") && !notee.contains("factory-confirm"),
+        "{notee}"
+    );
+    let all = instructions(&Toolsets::all());
+    assert!(all.contains("notee-fetch") && all.contains("factory-confirm"));
+    assert!(all.len() < 1000, "{} characters", all.len());
+}
+
+#[tokio::test]
+async fn chatgpt_fetch_names_the_rest_of_a_long_page() {
+    let (server, set) = setup().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{PAGE}/markdown")))
+        .and(query_param("block", "b9"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": PAGE, "title": "Dài", "markdown": "phần sau", "truncated": false, "unknown_block_ids": []
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{PAGE}/markdown")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": PAGE, "title": "Dài", "markdown": "phần đầu", "truncated": true, "unknown_block_ids": ["b9"]
+        })))
+        .mount(&server)
+        .await;
+    let first = set.call("fetch", args(json!({"id": PAGE}))).await.unwrap();
+    let text = first.structured_content.unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(text.contains(&format!("{PAGE}#b9")), "{text}");
+    let rest = set
+        .call("fetch", args(json!({"id": format!("{PAGE}#b9")})))
+        .await
+        .unwrap();
+    assert_eq!(rest.structured_content.unwrap()["text"], "phần sau");
 }

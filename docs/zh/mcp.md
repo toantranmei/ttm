@@ -272,7 +272,9 @@ runner 运行一个任务时，会用以下变量启动 `ttm-mcp`：
 
 ## 远程 MCP
 
-URL：**`https://toantranmei.com/api/v1/mcp`**（MCP Streamable HTTP，无会话状态）。
+URL：**`https://toantranmei.com/api/v1/mcp`**（MCP Streamable HTTP，无会话状态）：全部工具（Notee 与 Factory）。
+只用笔记时添加 **`https://toantranmei.com/api/v1/mcp/notee`**：只有 Notee 工具，每轮对话的工具列表更短，agent 选工具更快更准。
+两个 URL 是两个独立的 OAuth 资源，连接方式相同。
 
 ### Claude.ai
 
@@ -283,7 +285,8 @@ URL：**`https://toantranmei.com/api/v1/mcp`**（MCP Streamable HTTP，无会话
 ### ChatGPT
 
 在 **Settings → Connectors** 中（自定义 connector 需要开启 developer 模式），用上面的 URL 新建一个 connector，选择 OAuth
-认证并完成授权步骤。
+认证并完成授权步骤。ChatGPT 的 deep research 与公司知识使用 `search` 和 `fetch` 两个工具（OpenAI 的格式，带用于引用的 URL）；
+developer 模式可使用全部工具。
 
 ### 授权页面显示什么
 

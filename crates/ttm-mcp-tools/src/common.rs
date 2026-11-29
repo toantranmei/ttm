@@ -6,22 +6,38 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 /// What a tool returns: `value` becomes `structuredContent`; `text` (Markdown for the model) becomes the text content,
-/// else the JSON of `value` is used.
+/// else the JSON of `value` is used. With `structured: false` only the text is sent: for a tool whose text is the
+/// payload (a page), the same content twice would cost the model twice the tokens.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolOutput {
     pub value: Value,
     pub text: Option<String>,
+    pub structured: bool,
 }
 
 impl ToolOutput {
     pub fn json(value: Value) -> Self {
-        Self { value, text: None }
+        Self {
+            value,
+            text: None,
+            structured: true,
+        }
     }
 
     pub fn with_text(value: Value, text: impl Into<String>) -> Self {
         Self {
             value,
             text: Some(text.into()),
+            structured: true,
+        }
+    }
+
+    /// Text only, no `structuredContent` (the tool declares no output schema).
+    pub fn text_only(text: impl Into<String>) -> Self {
+        Self {
+            value: Value::Null,
+            text: Some(text.into()),
+            structured: false,
         }
     }
 }

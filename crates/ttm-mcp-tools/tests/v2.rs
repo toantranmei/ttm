@@ -38,7 +38,12 @@ async fn check(set: &ToolSet<Fake>, name: &str, a: Value) -> rmcp::model::CallTo
 
 #[test]
 fn every_tool_has_an_object_output_schema() {
-    for tool in people().tools() {
+    // Except the tools whose text is the payload (a page, sent once instead of twice).
+    for tool in people()
+        .tools()
+        .into_iter()
+        .filter(|t| !ttm_mcp_tools::notee::TEXT_ONLY.contains(&t.name.as_ref()))
+    {
         let schema = tool
             .output_schema
             .unwrap_or_else(|| panic!("{} has no outputSchema", tool.name));

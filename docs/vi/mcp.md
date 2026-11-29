@@ -272,7 +272,9 @@ Nhờ đó các tool `factory-*` biết “task của run này” mà agent khô
 
 ## MCP từ xa
 
-URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, không giữ phiên).
+URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, không giữ phiên): mọi tool (Notee và Factory).
+Chỉ dùng ghi chú thì thêm **`https://toantranmei.com/api/v1/mcp/notee`**: chỉ tool Notee, danh sách tool ngắn hơn ở
+mỗi lượt chat nên agent chọn tool nhanh và đúng hơn. Hai URL là hai tài nguyên OAuth riêng, cùng cách kết nối.
 
 ### Claude.ai
 
@@ -283,7 +285,8 @@ URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, không giữ
 ### ChatGPT
 
 Trong **Settings → Connectors** (cần bật chế độ developer cho connector tuỳ chỉnh), tạo connector mới với URL trên, chọn
-xác thực OAuth và hoàn tất bước cho phép.
+xác thực OAuth và hoàn tất bước cho phép. Deep research và kiến thức công ty của ChatGPT dùng hai tool `search` và
+`fetch` (định dạng của OpenAI, kèm URL để trích dẫn); chế độ developer dùng được mọi tool.
 
 ### Trang cho phép hiện gì
 

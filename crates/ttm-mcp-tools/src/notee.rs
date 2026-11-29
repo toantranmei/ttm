@@ -20,6 +20,12 @@ pub const SEARCH: &str = "notee-search";
 pub const FETCH: &str = "notee-fetch";
 pub const QUERY_DATABASE: &str = "notee-query-database";
 pub const GET_COMMENTS: &str = "notee-get-comments";
+/// `search` / `fetch` in the shape ChatGPT deep research and company knowledge read (OpenAI MCP docs): the same
+/// search and read as `notee-search` / `notee-fetch`, results as JSON with absolute URLs for citations.
+pub const OPENAI_SEARCH: &str = "search";
+pub const OPENAI_FETCH: &str = "fetch";
+/// Tools whose text is the whole result (no outputSchema, no structuredContent): a page sent once.
+pub const TEXT_ONLY: &[&str] = &[FETCH];
 
 /// URI of the Markdown specification resource.
 pub const SPEC_URI: &str = "notee://spec/markdown";
@@ -78,6 +84,21 @@ pub struct QueryArgs {
     pub cursor: Option<String>,
 }
 
+/// `search` (ChatGPT): only a query.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenAiSearchArgs {
+    /// Words to find in Notee page titles and bodies.
+    pub query: String,
+}
+
+/// `fetch` (ChatGPT): one id from `search`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenAiFetchArgs {
+    /// Id of a search result (or a Notee page/database URL); `<page id>#<block id>` reads the part of a long page
+    /// that a previous fetch named.
+    pub id: String,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CommentsArgs {
@@ -105,7 +126,6 @@ pub fn tools() -> Vec<Tool> {
              come back with truncated=true and unknown_block_ids; pass one as `block` to read the rest.",
             schema_for_type::<FetchArgs>(),
         )
-        .with_output_schema::<ObjectOut>()
         .annotate(read_only("Fetch page or database")),
         Tool::new(
             QUERY_DATABASE,
@@ -123,6 +143,20 @@ pub fn tools() -> Vec<Tool> {
         )
         .with_output_schema::<ThreadsOut>()
         .annotate(read_only("Read comments")),
+        Tool::new(
+            OPENAI_SEARCH,
+            "Search Notee pages (for ChatGPT deep research and connectors; same as notee-search). Returns {results: [{id, title, url}]}; read one with fetch.",
+            schema_for_type::<OpenAiSearchArgs>(),
+        )
+        .with_output_schema::<ObjectOut>()
+        .annotate(read_only("Search")),
+        Tool::new(
+            OPENAI_FETCH,
+            "Read one Notee page or database by the id search returned (for ChatGPT deep research and connectors; same content as notee-fetch). Returns {id, title, text, url, metadata}.",
+            schema_for_type::<OpenAiFetchArgs>(),
+        )
+        .with_output_schema::<ObjectOut>()
+        .annotate(read_only("Fetch")),
     ]
 }
 
@@ -136,6 +170,8 @@ pub async fn call<B: Backend + ?Sized>(
         FETCH => fetch(backend, args).await,
         QUERY_DATABASE => query(backend, args).await,
         GET_COMMENTS => comments(backend, args).await,
+        OPENAI_SEARCH => openai_search(backend, args).await,
+        OPENAI_FETCH => openai_fetch(backend, args).await,
         _ => return None,
     })
 }
@@ -171,11 +207,73 @@ async fn fetch<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>
     let args: FetchArgs = parse_required(args)?;
     let id = resource_id(&args.id);
     let fetched = backend.notee_fetch(&id, args.block.as_deref()).await?;
-    let text = match &fetched {
-        Fetched::Page(page) => render_page(page),
-        Fetched::Database(db) => render_database(db, &id),
+    Ok(match &fetched {
+        // The page is its Markdown: sent once, as text (a copy in structuredContent doubles the tokens).
+        Fetched::Page(page) => ToolOutput::text_only(render_page(page)),
+        // A database keeps its exact JSON too (config to send back to notee-update-database).
+        Fetched::Database(db) => ToolOutput::with_text(to_value(&fetched), render_database(db, &id)),
+    })
+}
+
+/// A result object for ChatGPT: in structuredContent and, as its JSON, in the text (OpenAI's deep research format).
+fn openai_output(value: Value) -> ToolOutput {
+    let text = serde_json::to_string(&value).unwrap_or_default();
+    ToolOutput::with_text(value, text)
+}
+
+async fn openai_search<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
+    let args: OpenAiSearchArgs = parse_required(args)?;
+    if args.query.trim().is_empty() {
+        return Ok(openai_output(json!({ "results": [] })));
+    }
+    let hits = backend.notee_search(&args.query, None).await?;
+    let results: Vec<Value> = hits
+        .iter()
+        .take(20)
+        .map(|h| json!({ "id": h.id, "title": h.title, "url": h.url.clone().unwrap_or_default() }))
+        .collect();
+    Ok(openai_output(json!({ "results": results })))
+}
+
+async fn openai_fetch<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
+    let args: OpenAiFetchArgs = parse_required(args)?;
+    // `<page id>#<block id>`: the part of a long page a previous fetch named (fetch takes only an id).
+    let (page_part, block) = match args.id.split_once('#') {
+        Some((page, block)) if !block.trim().is_empty() => (page, Some(block.trim())),
+        _ => (args.id.as_str(), None),
     };
-    Ok(ToolOutput::with_text(to_value(&fetched), text))
+    let id = resource_id(page_part);
+    let value = match backend.notee_fetch(&id, block).await? {
+        Fetched::Page(page) => {
+            let mut text = page.markdown.clone();
+            if page.truncated && !page.unknown_block_ids.is_empty() {
+                let rest: Vec<String> = page
+                    .unknown_block_ids
+                    .iter()
+                    .map(|b| format!("{}#{b}", page.id))
+                    .collect();
+                text.push_str(&format!(
+                    "\n\n[The page continues: fetch these ids for the rest: {}]",
+                    rest.join(", ")
+                ));
+            }
+            json!({
+                "id": page.id,
+                "title": page.title,
+                "text": text,
+                "url": page.url.clone().unwrap_or_default(),
+                "metadata": { "kind": "page", "truncated": page.truncated, "unknown_block_ids": page.unknown_block_ids },
+            })
+        }
+        Fetched::Database(db) => json!({
+            "id": id,
+            "title": db.title.clone().unwrap_or_default(),
+            "text": render_database(&db, &id),
+            "url": db.url.clone().unwrap_or_default(),
+            "metadata": { "kind": "database" },
+        }),
+    };
+    Ok(openai_output(value))
 }
 
 /// Property types the server computes: read-only in rows.

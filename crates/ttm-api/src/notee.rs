@@ -16,6 +16,9 @@ pub struct SearchHit {
     pub icon: Option<String>,
     #[serde(default)]
     pub snippet: String,
+    /// The page's web URL (servers since 2026-11-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// `GET /pages/{id}/markdown`.

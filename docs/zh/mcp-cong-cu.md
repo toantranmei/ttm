@@ -44,7 +44,8 @@ section: reference
 
 ### 输出（0.2.0）
 
-- 每个工具都声明 **`outputSchema`**（`structuredContent` 的 JSON Schema），且 `structuredContent` **始终是对象**。
+- 每个工具都声明 **`outputSchema`**（`structuredContent` 的 JSON Schema），且 `structuredContent` **始终是对象**。例外：
+  页面的 `notee-fetch` 只返回文本（页面的 Markdown），避免模型收到两份相同内容。
 - **破坏性变更（0.2.0）：** 以前可能返回数组（服务器原始值）的工具，现在包装为 `{"items": [...], "next_cursor"?: "..."}`；
   新的列表类工具始终返回 `{items}`。原本就返回对象的工具保留原有键（`workspaces`、`users`、`results`、`threads`、`pages`、
   `suggestions`）。读取顶层数组的 client 需要改为读取 `items`。
@@ -209,6 +210,15 @@ config：公式表达式、relation 的目标数据库与是否双向、rollup �
 错误：同时给出 `sql` 和 `filter` 时返回 `invalid_params`；`sql_syntax`、`sql_not_select`、`sql_table`、`sql_function`、
 `sql_forbidden`、`sql_error`、`bad_request`（`unknown_prop`、`filter_shape`、`invalid_cursor`）、`query_timeout`、
 `result_too_large`、`query_busy`、`sql_sandbox_unavailable`。
+
+### search, fetch
+
+与 `notee-search` / `notee-fetch` 相同，采用 ChatGPT deep research 与公司知识的格式。Scope `notee:read`。
+
+- `search` `{query}` → `{"results": [{"id", "title", "url"}]}`。
+- `fetch` `{id}` → `{"id", "title", "text", "url", "metadata"}`（`text`：页面的 Markdown，或数据库的说明）。
+
+结果在 `structuredContent` 中，并以 JSON 形式放在文本里。
 
 ### notee-get-comments
 

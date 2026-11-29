@@ -75,6 +75,14 @@
       "description": "Read comment threads"
     },
     {
+      "name": "search",
+      "description": "Search pages (ChatGPT deep research format)"
+    },
+    {
+      "name": "fetch",
+      "description": "Read a page or database (ChatGPT deep research format)"
+    },
+    {
       "name": "notee-create-pages",
       "description": "Create pages"
     },

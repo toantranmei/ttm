@@ -85,9 +85,34 @@ impl Default for Toolsets {
     }
 }
 
-pub const INSTRUCTIONS: &str = "Tools for toantranmei.com (Notee notes, Factory projects) acting as the signed-in user. \
-Start with workspace-get-self to learn who the user is and which workspace is current. \
-Configuration changes always return a preview and a confirm_id; call factory-confirm only after the user agrees.";
+/// Server instructions: what a model needs before its first call, short (clients cut long ones, and every word is
+/// read on every conversation). One paragraph per toolset served.
+pub const INSTRUCTIONS: &str = "Tools for toantranmei.com acting as the signed-in user.";
+
+/// Notee part of [`instructions`].
+pub const NOTEE_INSTRUCTIONS: &str = "Notee: find pages with notee-search, read one with notee-fetch before \
+changing it. Small edits: notee-update-page update_content (exact old_str → new_str); replace_content only to \
+rewrite a page. Batch: up to 20 pages per notee-create-pages, 100 rows per notee-upsert-rows, several edits per \
+update. Databases: notee-fetch the database first, then use property names. An agent's writes within 5 minutes \
+share one version, so the user can undo the whole session.";
+
+/// Factory part of [`instructions`].
+pub const FACTORY_INSTRUCTIONS: &str = "Factory: configuration changes return a preview and a confirm_id; call \
+factory-confirm only after the user agrees.";
+
+/// The instructions of a server serving `toolsets`.
+pub fn instructions(toolsets: &Toolsets) -> String {
+    let mut out = String::from(INSTRUCTIONS);
+    if toolsets.contains(Toolset::Notee) {
+        out.push(' ');
+        out.push_str(NOTEE_INSTRUCTIONS);
+    }
+    if toolsets.contains(Toolset::Factory) || toolsets.contains(Toolset::Admin) {
+        out.push(' ');
+        out.push_str(FACTORY_INSTRUCTIONS);
+    }
+    out
+}
 
 /// Asks the person at the client a yes/no question (MCP elicitation). `None`: cannot ask (no capability, error).
 #[async_trait::async_trait]
@@ -350,6 +375,9 @@ impl<B: Backend> ToolSet<B> {
             None => return Err(ErrorData::invalid_params(format!("unknown tool `{name}`"), None)),
         };
         match outcome {
+            Ok(output) if !output.structured => Ok(CallToolResult::success(vec![ContentBlock::text(
+                output.text.unwrap_or_default(),
+            )])),
             Ok(output) => {
                 // `structuredContent` is always an object (MCP requires it when a tool has an `outputSchema`).
                 let value = crate::out::object(output.value);
@@ -399,7 +427,7 @@ impl<B: Backend> ToolSet<B> {
         if name.starts_with("workspace-") {
             return workspace::call(backend, name, args).await;
         }
-        if name.starts_with("notee-") {
+        if name.starts_with("notee-") || name == notee::OPENAI_SEARCH || name == notee::OPENAI_FETCH {
             if let Some(result) = notee::call(backend, name, args.clone()).await {
                 return Some(result);
             }
@@ -482,7 +510,7 @@ impl<B: Backend> ServerHandler for ToolSet<B> {
             self.server_name.clone(),
             self.server_version.clone(),
         ))
-        .with_instructions(INSTRUCTIONS)
+        .with_instructions(instructions(&self.toolsets))
     }
 
     async fn list_tools(
