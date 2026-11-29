@@ -329,7 +329,7 @@ cannot ask back (elicitation): admin tools always return a `confirm_id`, and the
 
 | Limit | Value |
 | --- | --- |
-| Agent Notee writes | 60 per hour per token (creating pages, creating rows as pages, editing pages); beyond that, `429 rate_limited` |
+| Agent Notee writes | 600 per hour per token, refilled at one every 6 seconds (creating pages, creating rows as pages, editing pages); beyond that, `429 rate_limited` |
 | One write | 1,000 blocks (nested blocks included), 2 MB of Markdown |
 | `notee-create-pages` | 1–20 pages per call |
 | `notee-upsert-rows` | 1–100 rows per call |

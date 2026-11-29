@@ -123,7 +123,7 @@ sự muốn xoá.
 Lần ghi đổi hơn 1.000 block. Chia thành nhiều lần `--old/--new` nhỏ.
 
 **`rate_limited` khi agent sửa liên tục.**
-Mỗi token được 60 lần ghi Notee mỗi giờ. Gộp thay đổi vào ít lần ghi hơn.
+Mỗi token được 600 lần ghi Notee mỗi giờ, hồi dần mỗi 6 giây một lần. Gộp thay đổi vào ít lần ghi hơn.
 
 **`ambiguous_anchor` khi comment.**
 Đoạn trích xuất hiện nhiều lần; thêm `--prefix`/`--suffix` (MCP: `prefix`/`suffix`).

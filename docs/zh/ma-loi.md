@@ -88,7 +88,7 @@ section: reference
 | `not_found` | 404 | 不存在，或你无权查看（服务器不区分这两种情况） |
 | `conflict` | 409 | 状态冲突；查看 `rule` |
 | `precondition_failed` | 412 | 数据在你读取之后已被修改（`rule: rev-conflict`）；重新读取后再试 |
-| `rate_limited` | 429 | 超出限制（例如每个 token 每小时 60 次 Notee 写入）；稍候再试 |
+| `rate_limited` | 429 | 超出限制（例如每个 token 每小时 600 次 Notee 写入）；稍候再试 |
 | `internal` | 500 | 服务器错误；稍后重试，若反复出现请报告问题 |
 | `http_<mã>` | 任意 | 响应不是 problem+json（代理、502 网关…） |
 
@@ -109,7 +109,7 @@ section: reference
 | rule `is_database` | 400 | 把数据库当作页面读取 | 使用 `notee-fetch`（返回 schema）或 `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | 一次创建 0 个或超过 20 个页面 | 1–20 |
 | rule `parent_shape` | 400 | `parent` 同时包含 `page_id`、`database_id`、`workspace_id` 中的多个 | 只能有一个 |
-| `rate_limited` | 429 | Agent 每小时写入超过 60 次（按 token 计） | 将修改合并到更少的写入中 |
+| `rate_limited` | 429 | Agent 每小时写入超过 600 次（按 token 计；额度匀速恢复，每 6 秒一次） | 将修改合并到更少的写入中 |
 
 警告（不是错误，位于 `warnings` 中）：`update_content[i]: old_str not found; skipped`、
 `… old_str matches N places; give more context or replace_all; skipped`、`old_str is empty`，以及被忽略的标签

@@ -325,7 +325,7 @@ MCP từ xa có cùng nhóm `admin` (token người dùng có `factory:admin`). 
 
 | Giới hạn | Giá trị |
 | --- | --- |
-| Lần ghi Notee của agent | 60 mỗi giờ mỗi token (tạo page, tạo dòng bằng page, sửa page); vượt thì `429 rate_limited` |
+| Lần ghi Notee của agent | 600 mỗi giờ mỗi token, hồi dần mỗi 6 giây một lần (tạo page, tạo dòng bằng page, sửa page); vượt thì `429 rate_limited` |
 | Một lần ghi | 1.000 block (tính cả block lồng), 2 MB Markdown |
 | `notee-create-pages` | 1–20 page mỗi lần |
 | `notee-upsert-rows` | 1–100 dòng mỗi lần |

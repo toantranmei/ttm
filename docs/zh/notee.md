@@ -147,7 +147,7 @@ ttm notes edit <page> --replace -f page.md
 | 去掉了长页面的 `<truncated/>` 行 | `409 would_delete_truncated`，除非带有 `--allow-deleting-content` |
 | 新增、修改或删除超过 1,000 个 block | `413 too_many_blocks`：拆分写入（带 `--allow-deleting-content` 时删除的 block 不计入） |
 | Markdown 超过 2 MB | `413 markdown_too_large` |
-| 一小时内写入超过 60 次（按 token 计） | `429 rate_limited` |
+| 一小时内写入超过 600 次（按 token 计；每 6 秒恢复一次） | `429 rate_limited` |
 | 没有任何变化 | `No change applied.` |
 
 每次通过 API 写入时，服务器会先**保存页面的一个版本**，再以按 block diff 的方式应用修改。版本历史中记录的作者为

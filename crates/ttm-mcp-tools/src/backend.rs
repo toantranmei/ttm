@@ -370,19 +370,29 @@ impl Backend for HttpBackend {
         if block.is_some() {
             return Ok(Fetched::Page(self.client.page_markdown(id, block).await?));
         }
-        // Ask what it is first; servers without the summary endpoint get the page attempt.
-        let kind = match self.client.resource_summary(id).await {
-            Ok(summary) => summary.kind,
-            Err(err) if err.status() == Some(404) => "page".into(),
-            Err(err) => return Err(err.into()),
+        // Most ids are pages (or rows): read it as one, which takes a single request. The server answers a database
+        // id with the rule `is_database`; servers older than that rule answer 404, and the summary then says what
+        // the id is.
+        let page_error = match self.client.page_markdown(id, None).await {
+            Ok(page) => return Ok(Fetched::Page(page)),
+            Err(err) => err,
         };
-        if kind == "database" {
-            let mut schema = self.client.database_schema(id).await?;
-            schema.id.get_or_insert_with(|| id.to_string());
-            Ok(Fetched::Database(schema))
+        let is_database = if page_error.problem().and_then(|p| p.rule.as_deref()) == Some("is_database") {
+            true
+        } else if page_error.status() == Some(404) {
+            match self.client.resource_summary(id).await {
+                Ok(summary) => summary.kind == "database",
+                Err(_) => false,
+            }
         } else {
-            Ok(Fetched::Page(self.client.page_markdown(id, None).await?))
+            false
+        };
+        if !is_database {
+            return Err(page_error.into());
         }
+        let mut schema = self.client.database_schema(id).await?;
+        schema.id.get_or_insert_with(|| id.to_string());
+        Ok(Fetched::Database(schema))
     }
 
     async fn notee_query_database(

@@ -151,7 +151,7 @@ are restored from the original on write; deleting them deletes the corresponding
 | The `<truncated/>` line of a long page is dropped | `409 would_delete_truncated`, unless you pass `--allow-deleting-content` |
 | More than 1,000 blocks added, changed, or deleted | `413 too_many_blocks`: split the write (deleted blocks don't count with `--allow-deleting-content`) |
 | Markdown larger than 2 MB | `413 markdown_too_large` |
-| More than 60 writes in an hour (per token) | `429 rate_limited` |
+| More than 600 writes in an hour (per token; refilled at one every 6 seconds) | `429 rate_limited` |
 | Nothing changed | `No change applied.` |
 
 On every write through the API, the server **snapshots a version** of the page first and then applies the change as a

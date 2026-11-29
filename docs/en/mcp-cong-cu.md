@@ -272,7 +272,7 @@ only.
 
 Text: `Suggestion <id> created; people with edit access can accept or reject it.`, `Page updated.` or
 `No change applied.`, plus `Warning: update_content[0]: old_str not found; skipped`. Structured:
-`{applied, warnings, seq, snapshot_seq, suggestion_id?}`.
+`{applied, warnings, seq, snapshot_seq, suggestion_id?}`. `snapshot_seq` is the version of the page before the agent's session: consecutive writes of one agent within 5 minutes (nobody else editing in between) share one version, and restoring it undoes the whole session.
 
 Errors: `invalid_params` (`nothing to change`, both methods used), `would_delete_children`, `would_delete_truncated`,
 `too_many_blocks`, `markdown_too_large`, `insufficient_scope` (`mode: apply` without `notee:write`),
@@ -307,7 +307,7 @@ Create a database. Scope `notee:write`.
 | --- | --- | --- | --- |
 | `parent` | object | yes | Exactly one of `page_id`, `database_id`, `workspace_id` |
 | `title` | string | yes | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": [{"name": "Todo"}, {"name": "Done"}]}]`; types: `title`, `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `checkbox`, `url`, `email`, `phone`, `relation` |
+| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; options are names; types: `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `relation`, `created_time`, `last_edited_time`, `created_by`, `last_edited_by`, `unique_id` |
 
 Result: `{id, title, url}`.
 
@@ -318,7 +318,7 @@ Add, change and remove properties and views, rename the database. Scope `notee:w
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `database` | string | yes | Id or URL |
-| `changes` | object | yes | `{"add_properties": [...], "update_properties": [...], "remove_properties": ["Name"], "views": [...], "title": "…"}` |
+| `changes` | object | yes | `{"title": "…", "properties": [...], "views": [...]}`. A property is found by `name` (or `id`) and created when missing (then `type` is required): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` adds or sets options, `{"name": "Status", "rename": "State"}` renames, `{"name": "Old", "delete": true}` removes. Views alike: `{"name": "Board", "type": "board"}`, with `rename`, `config` or `delete` |
 
 Result: the server's response (JSON).
 

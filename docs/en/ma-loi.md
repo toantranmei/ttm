@@ -88,7 +88,7 @@ only when the server sends them) so scripts can branch on `rule`. MCP tools retu
 | `not_found` | 404 | Doesn't exist, or you can't see it (the server doesn't distinguish the two) |
 | `conflict` | 409 | State conflict; see `rule` |
 | `precondition_failed` | 412 | Data changed since you read it (`rule: rev-conflict`); read again and retry |
-| `rate_limited` | 429 | Over a limit (for example 60 Notee writes per hour per token); wait and retry |
+| `rate_limited` | 429 | Over a limit (for example 600 Notee writes per hour per token); wait and retry |
 | `internal` | 500 | Server error; retry later, report a bug if it keeps happening |
 | `http_<code>` | any | A response that isn't problem+json (proxy, 502 gateway…) |
 
@@ -109,7 +109,7 @@ not signed in, a file that can't be read…).
 | rule `is_database` | 400 | Reading a database as a page | Use `notee-fetch` (returns the schema) or `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | Creating 0 or more than 20 pages at once | 1–20 |
 | rule `parent_shape` | 400 | `parent` has more than one of `page_id`, `database_id`, `workspace_id` | Exactly one |
-| `rate_limited` | 429 | Over 60 agent writes per hour (per token) | Batch changes into fewer writes |
+| `rate_limited` | 429 | Over 600 agent writes per hour (per token; the budget refills at one write every 6 seconds) | Batch changes into fewer writes |
 
 Warnings (not errors, found in `warnings`): `update_content[i]: old_str not found; skipped`,
 `… old_str matches N places; give more context or replace_all; skipped`, `old_str is empty`, dropped tags

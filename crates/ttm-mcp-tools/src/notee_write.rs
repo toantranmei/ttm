@@ -154,8 +154,9 @@ pub struct PageArg {
 pub struct CreateDatabaseArgs {
     pub parent: ParentArg,
     pub title: String,
-    /// `[{"name": "Status", "type": "select", "options": [{"name": "Todo"}, {"name": "Done"}]}]`.
-    /// Types: title, text, number, select, multi_select, status, date, person, checkbox, url, email, phone, relation.
+    /// Properties besides the title: `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`
+    /// (options are names). Types: text, number, select, multi_select, status, date, person, files, checkbox, url,
+    /// email, phone, relation, created_time, last_edited_time, created_by, last_edited_by, unique_id.
     #[serde(default)]
     pub properties: Vec<Value>,
 }
@@ -165,8 +166,58 @@ pub struct CreateDatabaseArgs {
 pub struct UpdateDatabaseArgs {
     /// Database id or URL.
     pub database: String,
-    /// `{"add_properties": [...], "update_properties": [...], "remove_properties": ["Name"], "views": [...], "title": "…"}`.
+    /// `{"title": "…", "properties": [...], "views": [...]}`. A property is found by `name` (or `id`) and created
+    /// when it does not exist (then `type` is required): `{"name": "Status", "type": "select", "options": ["Todo",
+    /// "Done"]}` adds or sets options, `{"name": "Status", "rename": "State"}` renames, `{"name": "Old", "delete":
+    /// true}` removes. Views alike: `{"name": "Board", "type": "board"}` (table, board, calendar, timeline, gallery,
+    /// list, chart, form…), with `rename`, `config` or `delete`.
     pub changes: Map<String, Value>,
+}
+
+/// Option names, as the server takes them: also accepts `{"name": …}` objects (an older form of these docs).
+fn option_names(prop: &mut Value) {
+    let Some(options) = prop.get_mut("options").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for option in options.iter_mut() {
+        if let Some(name) = option.get("name").and_then(Value::as_str) {
+            *option = Value::String(name.to_owned());
+        }
+    }
+}
+
+/// The changes of `notee-update-database` in the server's shape: option objects become names, and the
+/// `add_properties` / `update_properties` / `remove_properties` keys an older description named (the server ignores
+/// them) become `properties` entries.
+fn database_changes(mut changes: Map<String, Value>) -> Map<String, Value> {
+    // One entry given without its array counts as a list of one.
+    let list = |value: Option<Value>| match value {
+        Some(Value::Array(list)) => list,
+        Some(other) => vec![other],
+        None => Vec::new(),
+    };
+    let mut properties = list(changes.remove("properties"));
+    for key in ["add_properties", "update_properties"] {
+        properties.extend(list(changes.remove(key)));
+    }
+    properties.extend(
+        list(changes.remove("remove_properties"))
+            .into_iter()
+            .map(|p| match p {
+                Value::String(name) => json!({"name": name, "delete": true}),
+                mut other => {
+                    if let Some(object) = other.as_object_mut() {
+                        object.insert("delete".into(), Value::Bool(true));
+                    }
+                    other
+                }
+            }),
+    );
+    properties.iter_mut().for_each(option_names);
+    if !properties.is_empty() {
+        changes.insert("properties".into(), Value::Array(properties));
+    }
+    changes
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -397,7 +448,8 @@ async fn duplicate<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Va
 }
 
 async fn create_database<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
-    let args: CreateDatabaseArgs = parse_required(args)?;
+    let mut args: CreateDatabaseArgs = parse_required(args)?;
+    args.properties.iter_mut().for_each(option_names);
     let request = CreateDatabase {
         parent: args.parent.into_parent()?,
         title: args.title,
@@ -411,7 +463,10 @@ async fn create_database<B: Backend + ?Sized>(backend: &B, args: Option<Map<Stri
 async fn update_database<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
     let args: UpdateDatabaseArgs = parse_required(args)?;
     let result = backend
-        .notee_update_database(&resource_id(&args.database), &Value::Object(args.changes))
+        .notee_update_database(
+            &resource_id(&args.database),
+            &Value::Object(database_changes(args.changes)),
+        )
         .await?;
     let text = Md::title("✓", format!("Database {} updated", resource_id(&args.database)))
         .next(&[("notee-fetch", "see its properties")])
@@ -505,6 +560,36 @@ fn pages_md(title: &str, pages: &[ttm_api::notee::ResourceRef]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn database_options_are_names_and_old_change_keys_map_to_properties() {
+        let mut prop = json!({"name": "S", "type": "select", "options": [{"name": "Todo"}, "Done"]});
+        option_names(&mut prop);
+        assert_eq!(prop["options"], json!(["Todo", "Done"]));
+
+        let changes = database_changes(
+            json!({
+                "title": "T",
+                "properties": [{"name": "A", "rename": "B"}],
+                "add_properties": [{"name": "S", "type": "status", "options": [{"name": "Mới"}]}],
+                "remove_properties": "Old",
+            })
+            .as_object()
+            .cloned()
+            .unwrap(),
+        );
+        assert_eq!(
+            Value::Object(changes),
+            json!({
+                "title": "T",
+                "properties": [
+                    {"name": "A", "rename": "B"},
+                    {"name": "S", "type": "status", "options": ["Mới"]},
+                    {"name": "Old", "delete": true},
+                ],
+            })
+        );
+    }
 
     fn update_args(v: Value) -> UpdatePageArgs {
         serde_json::from_value(v).unwrap()

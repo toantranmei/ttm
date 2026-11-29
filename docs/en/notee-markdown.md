@@ -173,7 +173,7 @@ Repeating `<unknown>`/`<truncated>` to copy the same block many times until the 
 | Markdown size | 2 MB (after applying `update_content`) | `413 markdown_too_large` |
 | Dropping a `<page>` or `<database>` (deletes the child page/database) | requires `allow_deleting_content` | `409 would_delete_children` |
 | Dropping `<truncated/>` | requires `allow_deleting_content` | `409 would_delete_truncated` |
-| Agent writes | 60 per hour per token | `429 rate_limited` |
+| Agent writes | 600 per hour per token (refilled at one every 6 seconds) | `429 rate_limited` |
 
 To split up a large write: use several small `update_content` edits, or create the page and then add content
 gradually.

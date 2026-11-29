@@ -263,7 +263,7 @@ Cần ít nhất một thay đổi; không dùng `update_content` cùng `replace
 
 Văn bản: `Suggestion <id> created; people with edit access can accept or reject it.`, `Page updated.` hoặc
 `No change applied.`, kèm `Warning: update_content[0]: old_str not found; skipped`. Có cấu trúc:
-`{applied, warnings, seq, snapshot_seq, suggestion_id?}`.
+`{applied, warnings, seq, snapshot_seq, suggestion_id?}`. `snapshot_seq` là phiên bản của trang trước lượt sửa của agent: các lần ghi liên tiếp của cùng một agent trong 5 phút (không ai khác sửa xen giữa) dùng chung một phiên bản, khôi phục nó là hoàn tác cả lượt.
 
 Lỗi: `invalid_params` (`nothing to change`, dùng cả hai cách), `would_delete_children`, `would_delete_truncated`,
 `too_many_blocks`, `markdown_too_large`, `insufficient_scope` (`mode: apply` khi thiếu `notee:write`),
@@ -298,7 +298,7 @@ Tạo database. Scope `notee:write`.
 | --- | --- | --- | --- |
 | `parent` | object | có | Đúng một trong `page_id`, `database_id`, `workspace_id` |
 | `title` | string | có | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": [{"name": "Todo"}, {"name": "Done"}]}]`; kiểu: `title`, `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `checkbox`, `url`, `email`, `phone`, `relation` |
+| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; option là tên; kiểu: `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `relation`, `created_time`, `last_edited_time`, `created_by`, `last_edited_by`, `unique_id` |
 
 Kết quả: `{id, title, url}`.
 
@@ -309,7 +309,7 @@ Thêm, sửa, xoá property và view, đổi tên database. Scope `notee:write`.
 | Tham số | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `database` | string | có | Id hoặc URL |
-| `changes` | object | có | `{"add_properties": [...], "update_properties": [...], "remove_properties": ["Name"], "views": [...], "title": "…"}` |
+| `changes` | object | có | `{"title": "…", "properties": [...], "views": [...]}`. Property tìm theo `name` (hoặc `id`), chưa có thì tạo mới (khi đó cần `type`): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` thêm hoặc đặt option, `{"name": "Status", "rename": "State"}` đổi tên, `{"name": "Cũ", "delete": true}` xoá. View tương tự: `{"name": "Board", "type": "board"}`, kèm `rename`, `config` hoặc `delete` |
 
 Kết quả: phản hồi của server (JSON).
 
