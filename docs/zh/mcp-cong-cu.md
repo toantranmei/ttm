@@ -297,7 +297,7 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 | --- | --- | --- | --- |
 | `parent` | object | 是 | `page_id`、`database_id`、`workspace_id` 中恰好一个 |
 | `title` | string | 是 | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": [{"name": "Todo"}, {"name": "Done"}]}]`；类型：`title`、`text`、`number`、`select`、`multi_select`、`status`、`date`、`person`、`checkbox`、`url`、`email`、`phone`、`relation` |
+| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`；选项为名称；类型：`text`、`number`、`select`、`multi_select`、`status`、`date`、`person`、`files`、`checkbox`、`url`、`email`、`phone`、`relation`、`created_time`、`last_edited_time`、`created_by`、`last_edited_by`、`unique_id` |
 
 结果：`{id, title, url}`。
 
@@ -308,7 +308,7 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `database` | string | 是 | id 或 URL |
-| `changes` | object | 是 | `{"add_properties": [...], "update_properties": [...], "remove_properties": ["Name"], "views": [...], "title": "…"}` |
+| `changes` | object | 是 | `{"title": "…", "properties": [...], "views": [...]}`。属性按 `name`（或 `id`）查找，不存在时新建（此时需要 `type`）：`{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` 添加或设置选项，`{"name": "Status", "rename": "State"}` 重命名，`{"name": "Old", "delete": true}` 删除。视图同理：`{"name": "Board", "type": "board"}`，可带 `rename`、`config` 或 `delete` |
 
 结果：服务器的响应（JSON）。
 

@@ -52,12 +52,11 @@ async fn search_uses_current_workspace_and_limits() {
 #[tokio::test]
 async fn fetch_page_by_url_and_database_schema() {
     let (server, set) = setup().await;
+    // A page is read in one request: the summary is never asked.
     Mock::given(method("GET"))
         .and(path(format!("/api/v1/resources/{PAGE}/summary")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"id": PAGE, "kind": "page", "title": "Kế hoạch"})),
-        )
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -66,13 +65,21 @@ async fn fetch_page_by_url_and_database_schema() {
             "id": PAGE, "title": "Kế hoạch", "markdown": "# Kế hoạch\n<unknown url=\"x\" alt=\"sketch\"/>",
             "truncated": true, "unknown_block_ids": ["b7"]
         })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    // A database id: the page read answers the rule `is_database`, then the schema.
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{DB}/markdown")))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "status": 400, "code": "bad_request", "title": "this is a database", "rule": "is_database"
+        })))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .and(path(format!("/api/v1/resources/{DB}/summary")))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"id": DB, "kind": "database", "title": "Tasks"})),
-        )
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -103,6 +110,52 @@ async fn fetch_page_by_url_and_database_schema() {
         (db["kind"].as_str(), db["properties"][0]["type"].as_str()),
         (Some("database"), Some("select"))
     );
+}
+
+#[tokio::test]
+async fn fetch_database_from_a_server_without_the_is_database_rule() {
+    let (server, set) = setup().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{DB}/markdown")))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"status": 404, "code": "not_found", "title": "not found"})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/resources/{DB}/summary")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"id": DB, "kind": "database", "title": "Tasks"})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/databases/{DB}/schema")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"title": "Tasks", "properties": [], "views": []})),
+        )
+        .mount(&server)
+        .await;
+    let db = set.call("notee-fetch", args(json!({"id": DB}))).await.unwrap();
+    assert_eq!(db.structured_content.unwrap()["kind"], "database");
+
+    // An unknown id stays a not-found error.
+    let missing = "bbbbbbbb-1b2c-4d5e-8f90-123456789abc";
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{missing}/markdown")))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"status": 404, "code": "not_found", "title": "not found"})),
+        )
+        .mount(&server)
+        .await;
+    let out = set
+        .call("notee-fetch", args(json!({"id": missing})))
+        .await
+        .unwrap();
+    assert_eq!(out.is_error, Some(true));
 }
 
 #[tokio::test]
