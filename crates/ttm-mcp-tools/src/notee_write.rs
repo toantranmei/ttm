@@ -190,27 +190,29 @@ fn option_names(prop: &mut Value) {
 /// `add_properties` / `update_properties` / `remove_properties` keys an older description named (the server ignores
 /// them) become `properties` entries.
 fn database_changes(mut changes: Map<String, Value>) -> Map<String, Value> {
-    let mut properties: Vec<Value> = match changes.remove("properties") {
+    // One entry given without its array counts as a list of one.
+    let list = |value: Option<Value>| match value {
         Some(Value::Array(list)) => list,
         Some(other) => vec![other],
         None => Vec::new(),
     };
+    let mut properties = list(changes.remove("properties"));
     for key in ["add_properties", "update_properties"] {
-        if let Some(Value::Array(list)) = changes.remove(key) {
-            properties.extend(list);
-        }
+        properties.extend(list(changes.remove(key)));
     }
-    if let Some(Value::Array(list)) = changes.remove("remove_properties") {
-        properties.extend(list.into_iter().map(|p| match p {
-            Value::String(name) => json!({"name": name, "delete": true}),
-            mut other => {
-                if let Some(object) = other.as_object_mut() {
-                    object.insert("delete".into(), Value::Bool(true));
+    properties.extend(
+        list(changes.remove("remove_properties"))
+            .into_iter()
+            .map(|p| match p {
+                Value::String(name) => json!({"name": name, "delete": true}),
+                mut other => {
+                    if let Some(object) = other.as_object_mut() {
+                        object.insert("delete".into(), Value::Bool(true));
+                    }
+                    other
                 }
-                other
-            }
-        }));
-    }
+            }),
+    );
     properties.iter_mut().for_each(option_names);
     if !properties.is_empty() {
         changes.insert("properties".into(), Value::Array(properties));
@@ -570,7 +572,7 @@ mod tests {
                 "title": "T",
                 "properties": [{"name": "A", "rename": "B"}],
                 "add_properties": [{"name": "S", "type": "status", "options": [{"name": "Mới"}]}],
-                "remove_properties": ["Old"],
+                "remove_properties": "Old",
             })
             .as_object()
             .cloned()
