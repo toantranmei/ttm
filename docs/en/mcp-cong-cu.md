@@ -272,7 +272,7 @@ only.
 
 Text: `Suggestion <id> created; people with edit access can accept or reject it.`, `Page updated.` or
 `No change applied.`, plus `Warning: update_content[0]: old_str not found; skipped`. Structured:
-`{applied, warnings, seq, snapshot_seq, suggestion_id?}`.
+`{applied, warnings, seq, snapshot_seq, suggestion_id?}`. `snapshot_seq` is the version of the page before the agent's session: consecutive writes of one agent within 5 minutes (nobody else editing in between) share one version, and restoring it undoes the whole session.
 
 Errors: `invalid_params` (`nothing to change`, both methods used), `would_delete_children`, `would_delete_truncated`,
 `too_many_blocks`, `markdown_too_large`, `insufficient_scope` (`mode: apply` without `notee:write`),

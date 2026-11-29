@@ -166,7 +166,7 @@ Lặp `<unknown>`/`<truncated>` để chép cùng block nhiều lần đến m�
 | Kích thước Markdown | 2 MB (sau khi áp `update_content`) | `413 markdown_too_large` |
 | Bỏ `<page>` hay `<database>` (xoá page/database con) | cần `allow_deleting_content` | `409 would_delete_children` |
 | Bỏ `<truncated/>` | cần `allow_deleting_content` | `409 would_delete_truncated` |
-| Số lần ghi của agent | 60 mỗi giờ mỗi token | `429 rate_limited` |
+| Số lần ghi của agent | 600 mỗi giờ mỗi token (hồi dần mỗi 6 giây một lần) | `429 rate_limited` |
 
 Chia lần ghi lớn: dùng nhiều `update_content` nhỏ, hoặc tạo page rồi thêm nội dung dần.
 

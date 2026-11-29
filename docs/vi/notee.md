@@ -147,7 +147,7 @@ Giữ nguyên mọi thẻ `<unknown …/>`, `<truncated …/>`, `<page>` và `<d
 | Bỏ dòng `<truncated/>` của page dài | `409 would_delete_truncated`, trừ khi có `--allow-deleting-content` |
 | Thêm, đổi hoặc xoá hơn 1.000 block | `413 too_many_blocks`: chia nhỏ lần ghi (block bị xoá không tính khi có `--allow-deleting-content`) |
 | Markdown hơn 2 MB | `413 markdown_too_large` |
-| Hơn 60 lần ghi trong một giờ (theo token) | `429 rate_limited` |
+| Hơn 600 lần ghi trong một giờ (theo token; hồi dần mỗi 6 giây một lần) | `429 rate_limited` |
 | Không có gì thay đổi | `No change applied.` |
 
 Mỗi lần ghi qua API, server **chụp một phiên bản** của page trước rồi mới áp thay đổi dưới dạng diff theo block. Lịch sử

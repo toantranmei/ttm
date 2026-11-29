@@ -120,7 +120,7 @@ PAT 没有 `workspace:read`：Notee/Factory 命令仍可运行，但 `whoami`、
 单次写入修改了超过 1,000 个 block。拆成多次较小的 `--old/--new`。
 
 **agent 连续编辑时出现 `rate_limited`。**
-每个 token 每小时可写入 Notee 60 次。把修改合并到更少的写入中。
+每个 token 每小时可写入 Notee 600 次，每 6 秒恢复一次。把修改合并到更少的写入中。
 
 **评论时出现 `ambiguous_anchor`。**
 摘录出现了多次；加上 `--prefix`/`--suffix`（MCP：`prefix`/`suffix`）。

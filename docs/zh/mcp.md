@@ -322,7 +322,7 @@ Factory 工具在这里返回 `no_run`。
 
 | 限制 | 值 |
 | --- | --- |
-| agent 写入 Notee 的次数 | 每个 token 每小时 60 次（创建页面、以页面形式创建行、编辑页面）；超出返回 `429 rate_limited` |
+| agent 写入 Notee 的次数 | 每个 token 每小时 600 次，每 6 秒恢复一次（创建页面、以页面形式创建行、编辑页面）；超出返回 `429 rate_limited` |
 | 单次写入 | 1,000 个 block（含嵌套 block），2 MB Markdown |
 | `notee-create-pages` | 每次 1–20 个页面 |
 | `notee-upsert-rows` | 每次 1–100 行 |

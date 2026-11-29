@@ -88,7 +88,7 @@ có khi server gửi) để script rẽ nhánh theo `rule`. Tool MCP trả `isEr
 | `not_found` | 404 | Không có, hoặc bạn không xem được (server không phân biệt hai trường hợp) |
 | `conflict` | 409 | Xung đột trạng thái; xem `rule` |
 | `precondition_failed` | 412 | Dữ liệu đổi từ lúc bạn đọc (`rule: rev-conflict`); đọc lại rồi thử lại |
-| `rate_limited` | 429 | Quá giới hạn (ví dụ 60 lần ghi Notee mỗi giờ mỗi token); chờ rồi thử lại |
+| `rate_limited` | 429 | Quá giới hạn (ví dụ 600 lần ghi Notee mỗi giờ mỗi token); chờ rồi thử lại |
 | `internal` | 500 | Lỗi server; thử lại sau, báo lỗi nếu lặp lại |
 | `http_<mã>` | bất kỳ | Phản hồi không phải problem+json (proxy, cổng 502…) |
 
@@ -109,7 +109,7 @@ nhập, file không đọc được…).
 | rule `is_database` | 400 | Đọc database như page | Dùng `notee-fetch` (trả schema) hoặc `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | Tạo 0 hoặc hơn 20 page một lần | 1–20 |
 | rule `parent_shape` | 400 | `parent` có nhiều hơn một trong `page_id`, `database_id`, `workspace_id` | Đúng một |
-| `rate_limited` | 429 | Quá 60 lần ghi của agent mỗi giờ (theo token) | Gộp thay đổi vào ít lần ghi hơn |
+| `rate_limited` | 429 | Quá 600 lần ghi của agent mỗi giờ (theo token; hạn mức hồi dần, mỗi 6 giây thêm một lần) | Gộp thay đổi vào ít lần ghi hơn |
 
 Cảnh báo (không phải lỗi, nằm trong `warnings`): `update_content[i]: old_str not found; skipped`,
 `… old_str matches N places; give more context or replace_all; skipped`, `old_str is empty`, thẻ bị bỏ

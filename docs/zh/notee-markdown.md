@@ -166,7 +166,7 @@ block…）。写入时：
 | Markdown 大小 | 2 MB（应用 `update_content` 之后） | `413 markdown_too_large` |
 | 去掉 `<page>` 或 `<database>`（删除子页面/子数据库） | 需要 `allow_deleting_content` | `409 would_delete_children` |
 | 去掉 `<truncated/>` | 需要 `allow_deleting_content` | `409 would_delete_truncated` |
-| Agent 写入次数 | 每个 token 每小时 60 次 | `429 rate_limited` |
+| Agent 写入次数 | 每个 token 每小时 600 次（每 6 秒恢复一次） | `429 rate_limited` |
 
 拆分大的写入：使用多个小的 `update_content`，或先创建页面再逐步追加内容。
 

@@ -129,7 +129,7 @@ The new content is missing the `<page>`/`<database>` tags of child pages. Keep t
 The write changes more than 1,000 blocks. Split it into several smaller `--old/--new` edits.
 
 **`rate_limited` when an agent edits continuously.**
-Each token gets 60 Notee writes per hour. Batch changes into fewer writes.
+Each token gets 600 Notee writes per hour, refilled at one every 6 seconds. Batch changes into fewer writes.
 
 **`ambiguous_anchor` when commenting.**
 The quote appears more than once; add `--prefix`/`--suffix` (MCP: `prefix`/`suffix`).

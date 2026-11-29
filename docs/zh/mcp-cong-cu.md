@@ -262,7 +262,7 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 
 文本：`Suggestion <id> created; people with edit access can accept or reject it.`、`Page updated.` 或
 `No change applied.`，并附带 `Warning: update_content[0]: old_str not found; skipped`。结构化：
-`{applied, warnings, seq, snapshot_seq, suggestion_id?}`。
+`{applied, warnings, seq, snapshot_seq, suggestion_id?}`。`snapshot_seq` 是 agent 本轮修改之前的页面版本：同一 agent 在 5 分钟内的连续写入（期间无他人修改）共用一个版本，恢复它即撤销整轮修改。
 
 错误：`invalid_params`（`nothing to change`，两种方式同时使用）、`would_delete_children`、`would_delete_truncated`、
 `too_many_blocks`、`markdown_too_large`、`insufficient_scope`（缺少 `notee:write` 时使用 `mode: apply`）、
