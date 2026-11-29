@@ -44,7 +44,8 @@ Lỗi 401 kèm gợi ý ``Sign in again with `ttm login`.``
 
 ### Đầu ra (0.2.0)
 
-- Mọi tool khai **`outputSchema`** (JSON Schema của `structuredContent`), và `structuredContent` **luôn là object**.
+- Mọi tool khai **`outputSchema`** (JSON Schema của `structuredContent`), và `structuredContent` **luôn là object**. Trừ
+  `notee-fetch` của một page: chỉ trả văn bản (Markdown của page), để model không nhận cùng nội dung hai lần.
 - **Thay đổi phá vỡ (0.2.0):** tool nào trước đây có thể trả một mảng (giá trị thô của server) giờ bọc thành
   `{"items": [...], "next_cursor"?: "..."}`; tool mới dạng danh sách luôn trả `{items}`. Tool đã trả object giữ nguyên khoá
   cũ (`workspaces`, `users`, `results`, `threads`, `pages`, `suggestions`). Client đọc mảng ở gốc cần đọc `items`.
@@ -212,6 +213,16 @@ Toán tử của `filter`: `eq`, `neq`, `contains`, `not_contains`, `starts_with
 Lỗi: `invalid_params` khi có cả `sql` và `filter`; `sql_syntax`, `sql_not_select`, `sql_table`, `sql_function`,
 `sql_forbidden`, `sql_error`, `bad_request` (`unknown_prop`, `filter_shape`, `invalid_cursor`), `query_timeout`,
 `result_too_large`, `query_busy`, `sql_sandbox_unavailable`.
+
+### search, fetch
+
+Cùng việc với `notee-search` / `notee-fetch`, theo định dạng deep research và kiến thức công ty của ChatGPT. Scope
+`notee:read`.
+
+- `search` `{query}` → `{"results": [{"id", "title", "url"}]}`.
+- `fetch` `{id}` → `{"id", "title", "text", "url", "metadata"}` (`text`: Markdown của page, hoặc mô tả database).
+
+Kết quả nằm trong `structuredContent` và là JSON trong phần text.
 
 ### notee-get-comments
 

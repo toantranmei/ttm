@@ -46,7 +46,8 @@ retry), `approval-required` (ask with `factory-request-approval`); `insufficient
 ### Output (0.2.0)
 
 - Every tool declares an **`outputSchema`** (JSON Schema of `structuredContent`), and `structuredContent` is **always an
-  object**.
+  object**. Except `notee-fetch` of a page: text only (the page's Markdown), so the model does not get the same content
+  twice.
 - **Breaking change (0.2.0):** tools that could return an array (the server's raw value) now wrap it as
   `{"items": [...], "next_cursor"?: "..."}`; new list tools always return `{items}`. Tools that already returned an object
   keep their keys (`workspaces`, `users`, `results`, `threads`, `pages`, `suggestions`). Clients that read a top-level
@@ -219,6 +220,16 @@ Query a database's rows with read-only SQL, a JSON filter, or neither to list ev
 Errors: `invalid_params` when both `sql` and `filter` are given; `sql_syntax`, `sql_not_select`, `sql_table`,
 `sql_function`, `sql_forbidden`, `sql_error`, `bad_request` (`unknown_prop`, `filter_shape`, `invalid_cursor`),
 `query_timeout`, `result_too_large`, `query_busy`, `sql_sandbox_unavailable`.
+
+### search, fetch
+
+The same as `notee-search` / `notee-fetch`, in the format of ChatGPT deep research and company knowledge. Scope
+`notee:read`.
+
+- `search` `{query}` → `{"results": [{"id", "title", "url"}]}`.
+- `fetch` `{id}` → `{"id", "title", "text", "url", "metadata"}` (`text`: the page's Markdown, or the database's description).
+
+The result is in `structuredContent` and, as JSON, in the text.
 
 ### notee-get-comments
 

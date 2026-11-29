@@ -276,7 +276,9 @@ error `no_run`.
 
 ## Remote MCP
 
-URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, stateless).
+URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, stateless): every tool (Notee and Factory).
+For notes only, add **`https://toantranmei.com/api/v1/mcp/notee`**: Notee tools alone, a shorter tool list on every turn,
+so the agent picks tools faster and better. The two URLs are separate OAuth resources, connected the same way.
 
 ### Claude.ai
 
@@ -287,7 +289,8 @@ URL: **`https://toantranmei.com/api/v1/mcp`** (MCP Streamable HTTP, stateless).
 ### ChatGPT
 
 In **Settings → Connectors** (developer mode must be on for custom connectors), create a new connector with the URL
-above, choose OAuth authentication and complete the consent step.
+above, choose OAuth authentication and complete the consent step. ChatGPT deep research and company knowledge use the
+tools `search` and `fetch` (OpenAI's format, with URLs for citations); developer mode can use every tool.
 
 ### What the consent page shows
 
