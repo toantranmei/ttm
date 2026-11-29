@@ -94,7 +94,8 @@ pub struct OpenAiSearchArgs {
 /// `fetch` (ChatGPT): one id from `search`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct OpenAiFetchArgs {
-    /// Id of a search result (or a Notee page/database URL).
+    /// Id of a search result (or a Notee page/database URL); `<page id>#<block id>` reads the part of a long page
+    /// that a previous fetch named.
     pub id: String,
 }
 
@@ -144,14 +145,14 @@ pub fn tools() -> Vec<Tool> {
         .annotate(read_only("Read comments")),
         Tool::new(
             OPENAI_SEARCH,
-            "Search Notee pages (for ChatGPT deep research and connectors; same as notee-search). Returns              {results: [{id, title, url}]}; read one with fetch.",
+            "Search Notee pages (for ChatGPT deep research and connectors; same as notee-search). Returns {results: [{id, title, url}]}; read one with fetch.",
             schema_for_type::<OpenAiSearchArgs>(),
         )
         .with_output_schema::<ObjectOut>()
         .annotate(read_only("Search")),
         Tool::new(
             OPENAI_FETCH,
-            "Read one Notee page or database by the id search returned (for ChatGPT deep research and connectors; same              content as notee-fetch). Returns {id, title, text, url, metadata}.",
+            "Read one Notee page or database by the id search returned (for ChatGPT deep research and connectors; same content as notee-fetch). Returns {id, title, text, url, metadata}.",
             schema_for_type::<OpenAiFetchArgs>(),
         )
         .with_output_schema::<ObjectOut>()
@@ -236,15 +237,34 @@ async fn openai_search<B: Backend + ?Sized>(backend: &B, args: Option<Map<String
 
 async fn openai_fetch<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
     let args: OpenAiFetchArgs = parse_required(args)?;
-    let id = resource_id(&args.id);
-    let value = match backend.notee_fetch(&id, None).await? {
-        Fetched::Page(page) => json!({
-            "id": page.id,
-            "title": page.title,
-            "text": page.markdown,
-            "url": page.url.clone().unwrap_or_default(),
-            "metadata": { "kind": "page", "truncated": page.truncated, "unknown_block_ids": page.unknown_block_ids },
-        }),
+    // `<page id>#<block id>`: the part of a long page a previous fetch named (fetch takes only an id).
+    let (page_part, block) = match args.id.split_once('#') {
+        Some((page, block)) if !block.trim().is_empty() => (page, Some(block.trim())),
+        _ => (args.id.as_str(), None),
+    };
+    let id = resource_id(page_part);
+    let value = match backend.notee_fetch(&id, block).await? {
+        Fetched::Page(page) => {
+            let mut text = page.markdown.clone();
+            if page.truncated && !page.unknown_block_ids.is_empty() {
+                let rest: Vec<String> = page
+                    .unknown_block_ids
+                    .iter()
+                    .map(|b| format!("{}#{b}", page.id))
+                    .collect();
+                text.push_str(&format!(
+                    "\n\n[The page continues: fetch these ids for the rest: {}]",
+                    rest.join(", ")
+                ));
+            }
+            json!({
+                "id": page.id,
+                "title": page.title,
+                "text": text,
+                "url": page.url.clone().unwrap_or_default(),
+                "metadata": { "kind": "page", "truncated": page.truncated, "unknown_block_ids": page.unknown_block_ids },
+            })
+        }
         Fetched::Database(db) => json!({
             "id": id,
             "title": db.title.clone().unwrap_or_default(),
