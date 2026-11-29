@@ -362,7 +362,8 @@ if(prop("Done"), "Xong", "Chưa")
 dateBetween(prop("Due"), today(), "days")
 ```
 
-- View: `{name, type, config?}`; sửa: `{name (hoặc id), rename?, type?, config?, delete?: true}`. Kiểu: `table`, `board`,
+- View: `{name, type, config?}`; sửa: `{name (hoặc id), rename?, type?, config?, delete?: true}` (`config` được gộp vào
+  cấu hình hiện có: chỉ gửi khoá cần đổi, `null` xoá một khoá). Kiểu: `table`, `board`,
   `calendar`, `timeline`, `gallery`, `list`, `chart`, `pivot`, `form`, `feed`, `dashboard`.
 
 | Khoá `config` | Dùng cho | Dạng |

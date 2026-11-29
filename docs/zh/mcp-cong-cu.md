@@ -358,7 +358,8 @@ if(prop("Done"), "完成", "未完成")
 dateBetween(prop("Due"), today(), "days")
 ```
 
-- 视图：`{name, type, config?}`；修改：`{name（或 id）, rename?, type?, config?, delete?: true}`。类型：`table`、`board`、
+- 视图：`{name, type, config?}`；修改：`{name（或 id）, rename?, type?, config?, delete?: true}`（`config` 合并进现有配置：
+  只传要改的键，`null` 删除该键）。类型：`table`、`board`、
   `calendar`、`timeline`、`gallery`、`list`、`chart`、`pivot`、`form`、`feed`、`dashboard`。
 
 | `config` 键 | 用于 | 形式 |

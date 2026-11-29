@@ -168,7 +168,8 @@ macro_rules! schema_reference {
          dateAdd(date, n, \"days\"|\"weeks\"|\"months\"|\"years\"), dateSubtract, dateBetween(a, b, unit), \
          formatDate(date, \"DD/MM/YYYY\"), year, month, day, empty. Examples: prop(\"Price\") * prop(\"Qty\"); \
          if(prop(\"Done\"), \"Yes\", \"No\"); dateBetween(prop(\"Due\"), today(), \"days\"). \
-         VIEW {name, type, config?}; to change one: {name (or id), rename?, type?, config?, delete?: true}. Types: \
+         VIEW {name, type, config?}; to change one: {name (or id), rename?, type?, config?, delete?: true} (config is \
+         merged into the current one: give only the keys to change, null removes a key). Types: \
          table, board, calendar, timeline, gallery, list, chart, pivot, form, feed, dashboard. config uses property \
          NAMES: filter (as in notee-query-database: {\"property\", \"op\", \"value\"}, and/or), sorts [{\"prop\", \
          \"dir\": \"asc\"|\"desc\"}], visible [names], group_by {\"prop\", \"hide_empty\"?} (required by board: a \

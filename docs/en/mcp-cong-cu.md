@@ -370,7 +370,8 @@ if(prop("Done"), "Done", "Open")
 dateBetween(prop("Due"), today(), "days")
 ```
 
-- View: `{name, type, config?}`; change one: `{name (or id), rename?, type?, config?, delete?: true}`. Types: `table`,
+- View: `{name, type, config?}`; change one: `{name (or id), rename?, type?, config?, delete?: true}` (`config` is merged
+  into the current one: give only the keys to change, `null` removes a key). Types: `table`,
   `board`, `calendar`, `timeline`, `gallery`, `list`, `chart`, `pivot`, `form`, `feed`, `dashboard`.
 
 | `config` key | For | Shape |
