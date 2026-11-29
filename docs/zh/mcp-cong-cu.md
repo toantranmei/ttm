@@ -167,20 +167,29 @@ agent 带有 `owner_membership: {tier}`（工作区所有者的徽章）。Markd
 数据库行会多出 `<properties>{…}</properties>`。结构化：`{"kind": "page", id, title, icon, url, parent,
 properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", id, title, url, properties[], views[]}`。
 
-数据库的文本是一张 `| Property | Type |` 表格。
+数据库的结构化结果：`{"kind": "database", id, title, icon, url, locked, properties[{id, name, type, options?,
+config}], views[{id, name, type, config}]}`。数据库的文本每个属性一行（名称、类型、计算类型标 `read-only`、id、选项，以及有用的
+config：公式表达式、relation 的目标数据库与是否双向、rollup 的 relation/target/fn、number 格式、unique_id 前缀），然后每个视图一行
+（名称、类型、id、config，其中属性 id 显示为名称，省略列宽）：
+
+```text
+- **Total** (formula, read-only) id `0190f3c2-…`: expression: `prop("Price") * prop("Qty")`
+- **Customer** (relation) id `0190f3c3-…`: database: `0190f3c9-…`; two-way (back property `0190f3ca-…`)
+- **按状态** (board) id `0190f3c4-…`: `{"group_by":{"prop":"Status"}}`
+```
 
 错误：`not_found`（不存在或无权查看）。
 
 ### notee-query-database
 
-用只读 SQL 或 JSON 过滤器查询数据库的行。Scope `notee:read`。
+用只读 SQL、JSON 过滤器查询数据库的行，两者都不给则列出所有行（分页）。Scope `notee:read`。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `database` | string | 是 | id 或 URL |
-| `sql` | string | 二选一 | `SELECT … FROM rows …`，列名即 property 名 |
-| `filter` | object | 二选一 | `{"and": [{"property", "op", "value"}]}` |
-| `sorts` | array | | 与 `filter` 搭配：`[{"property": "Due", "direction": "asc"}]` |
+| `sql` | string | | `SELECT … FROM rows …`，列名即 property 名；不能与 `filter` 同时使用 |
+| `filter` | object | | `{"and": [{"property", "op", "value"}]}` |
+| `sorts` | array | | 不用 `sql` 时：`[{"property": "Due", "direction": "asc"}]` |
 | `page_size` | integer | | 1–100（默认 100） |
 | `cursor` | string | | 上一页的 `next_cursor` |
 
@@ -193,9 +202,11 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 ```
 
 `filter` 的运算符：`eq`、`neq`、`contains`、`not_contains`、`starts_with`、`ends_with`、`gt`、`gte`、`lt`、`lte`、
-`in`、`not_in`、`contains_all`、`is_empty`、`is_not_empty`、`between`、`is_relative`。SQL 和过滤器规则：[Notee](notee.md)。
+`in`、`not_in`、`contains_all`、`is_empty`、`is_not_empty`、`before`、`after`、`between`（`value`：`[起, 止]`）、
+`is_relative`（`value`：`today`、`tomorrow`、`yesterday`、`this_week`、`past_week`、`next_week`、`this_month`、
+`past_month`、`next_month`、`past_year`、`next_year`）。SQL 和过滤器规则：[Notee](notee.md)。
 
-错误：两者都缺或两者都有时返回 `invalid_params`；`sql_syntax`、`sql_not_select`、`sql_table`、`sql_function`、
+错误：同时给出 `sql` 和 `filter` 时返回 `invalid_params`；`sql_syntax`、`sql_not_select`、`sql_table`、`sql_function`、
 `sql_forbidden`、`sql_error`、`bad_request`（`unknown_prop`、`filter_shape`、`invalid_cursor`）、`query_timeout`、
 `result_too_large`、`query_busy`、`sql_sandbox_unavailable`。
 
@@ -291,26 +302,98 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 
 ### notee-create-database
 
-创建数据库。Scope `notee:write`。
+创建数据库，可带图标、属性和视图。Scope `notee:write`。类型、`config` 和公式见[属性、视图与公式](#属性视图与公式)。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `parent` | object | 是 | `page_id`、`database_id`、`workspace_id` 中恰好一个 |
 | `title` | string | 是 | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`；选项为名称；类型：`text`、`number`、`select`、`multi_select`、`status`、`date`、`person`、`files`、`checkbox`、`url`、`email`、`phone`、`relation`、`created_time`、`last_edited_time`、`created_by`、`last_edited_by`、`unique_id` |
+| `icon` | string | | Emoji |
+| `properties` | array | | title 之外的属性：`[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`；选项为名称 |
+| `views` | array | | 默认一个表格：`[{"name": "Board", "type": "board", "config": {"group_by": {"prop": "Status"}}}]` |
 
 结果：`{id, title, url}`。
 
 ### notee-update-database
 
-添加、修改、删除 property 和视图，重命名数据库。Scope `notee:write`。
+一次调用中添加、修改、删除 property 和视图，重命名数据库或设置图标。Scope `notee:write`。先用 `notee-fetch`
+读取数据库，了解当前的名称、id 和 config。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `database` | string | 是 | id 或 URL |
-| `changes` | object | 是 | `{"title": "…", "properties": [...], "views": [...]}`。属性按 `name`（或 `id`）查找，不存在时新建（此时需要 `type`）：`{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` 添加或设置选项，`{"name": "Status", "rename": "State"}` 重命名，`{"name": "Old", "delete": true}` 删除。视图同理：`{"name": "Board", "type": "board"}`，可带 `rename`、`config` 或 `delete` |
+| `changes` | object | 是 | `{"title"?: "…", "icon"?: "🧾", "properties"?: [...], "views"?: [...]}`。属性按 `name`（或 `id`）查找，不存在时新建（此时需要 `type`）：`{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` 添加或设置选项，`{"name": "Status", "rename": "State"}` 重命名，`{"name": "Old", "delete": true}` 删除。视图同理：`{"name": "Board", "type": "board"}`，可带 `rename`、`config` 或 `delete` |
 
 结果：服务器的响应（JSON）。
+
+### 属性、视图与公式
+
+用于 `notee-create-database`（`properties`、`views`）和 `notee-update-database`（`changes.properties`、
+`changes.views`）。凡是指向属性的地方都写**名称**，由服务器换成 id。
+
+- 属性：`{name, type, options?, config?}`。修改某个属性：`{name（或 id）, rename?, type?, options?, config?,
+  delete?: true}`。每个数据库都已有一个 `title` 属性；用 `{"name": "Task", "type": "title"}` 重命名它。
+- `options`（select、multi_select、status）是名称数组：`["Todo", "Doing", "Done"]`。
+
+| 类型 | `config` |
+| --- | --- |
+| `text`、`select`、`multi_select`、`status`、`person`、`files`、`checkbox`、`url`、`email`、`phone`、`button` | （无） |
+| `number` | `{"format": "number" \| "percent" \| "currency", "currency"?: "VND" \| "USD", "decimals"?: 0}` |
+| `date` | `{"time"?: true}` |
+| `relation` | `{"database_id": "<id>", "two_way"?: true}`；`two_way` 会在另一个数据库同时创建反向属性 |
+| `rollup` | `{"relation": "<relation 属性名>", "target": "<关联数据库中的属性名>", "fn": "count" \| "count_values" \| "sum" \| "avg" \| "min" \| "max" \| "median" \| "percent_checked" \| "show_original" \| "earliest" \| "latest" \| "range"}`（仍接受 `relation_prop_id`、`target_prop_id`） |
+| `formula` | `{"expression": "prop(\"Price\") * prop(\"Qty\")"}` |
+| `unique_id` | `{"prefix"?: "TSK"}` |
+| `created_time`、`last_edited_time`、`created_by`、`last_edited_by` | （自动） |
+
+公式类似 Notion 2.0：`prop("名称")`、数字、`"文本"`、`true`/`false`；运算符 `+ - * / % ^`、`== != > >= < <=`、
+`and or not`；`if(c, a, b)`、`ifs(c1, a, c2, b, ..., 否则)`；函数 `length`、`upper`、`lower`、`trim`、`concat`、
+`contains`、`replace`、`replaceAll`、`slice`、`format`、`toNumber`、`round`、`floor`、`ceil`、`abs`、`sqrt`、`min`、
+`max`、`sum`、`now()`、`today()`、`dateAdd(日期, n, "days" | "weeks" | "months" | "years")`、`dateSubtract`、
+`dateBetween(a, b, 单位)`、`formatDate(日期, "DD/MM/YYYY")`、`year`、`month`、`day`、`empty`。示例：
+
+```text
+prop("Price") * prop("Qty")
+if(prop("Done"), "完成", "未完成")
+dateBetween(prop("Due"), today(), "days")
+```
+
+- 视图：`{name, type, config?}`；修改：`{name（或 id）, rename?, type?, config?, delete?: true}`（`config` 合并进现有配置：
+  只传要改的键，`null` 删除该键）。类型：`table`、`board`、
+  `calendar`、`timeline`、`gallery`、`list`、`chart`、`pivot`、`form`、`feed`、`dashboard`。
+
+| `config` 键 | 用于 | 形式 |
+| --- | --- | --- |
+| `filter` | 所有视图 | 同 `notee-query-database` 的 `filter`（`{"property", "op", "value"}`，`and`/`or`） |
+| `sorts` | 所有视图 | `[{"prop": "Due", "dir": "asc" \| "desc"}]` |
+| `visible` | 所有视图 | `["Name", "Status"]` |
+| `group_by` | board（必填：select、status、person）、table、list | `{"prop": "Status", "hide_empty"?: true}` |
+| `card` | board、gallery | `{"cover"?: "<files 属性>", "props": ["Owner"]}` |
+| `date_prop` | calendar | `"Due"` |
+| `start_prop`、`end_prop`?、`scale` | timeline | `"Start"`、`"End"`、`"day"` \| `"week"` \| `"month"` |
+| `cover`、`size` | gallery | `"<files 属性>"` \| `"body"`，`"s"` \| `"m"` \| `"l"` |
+| `chart`、`x`、`y`、`series`? | chart | `"bar"` \| `"line"` \| `"area"` \| `"pie"` \| `"donut"` \| `"scatter"`；`{"prop", "bucket"?: "day" \| "week" \| "month" \| "year"}`；`[{"prop"?, "fn": "count" \| "sum" \| "avg" \| "min" \| "max"}]`；属性名 |
+| `rows`、`cols`、`values`、`totals`? | pivot | `["Owner"]`、`["Status"]`、`[{"prop"?, "fn"}]`、`true` |
+
+```json
+{
+  "parent": { "page_id": "0190f3b0-…" },
+  "title": "订单",
+  "icon": "🧾",
+  "properties": [
+    { "name": "Status", "type": "status", "options": ["新建", "已付款"] },
+    { "name": "Price", "type": "number", "config": { "format": "currency", "currency": "VND" } },
+    { "name": "Qty", "type": "number" },
+    { "name": "Total", "type": "formula", "config": { "expression": "prop(\"Price\") * prop(\"Qty\")" } },
+    { "name": "Customer", "type": "relation", "config": { "database_id": "0190f3c9-…", "two_way": true } },
+    { "name": "Code", "type": "unique_id", "config": { "prefix": "ORD" } }
+  ],
+  "views": [
+    { "name": "表格", "type": "table", "config": { "sorts": [{ "prop": "Code", "dir": "desc" }] } },
+    { "name": "按状态", "type": "board", "config": { "group_by": { "prop": "Status" }, "card": { "props": ["Total"] } } }
+  ]
+}
+```
 
 ### notee-upsert-rows
 
@@ -321,10 +404,29 @@ properties?, markdown, truncated, unknown_block_ids}` 或 `{"kind": "database", 
 | `database` | string | 是 | id 或 URL |
 | `rows` | array | 是 | 1–100 个 `{id?, values}` 元素 |
 | `rows[].id` | string | | 有：更新该行；无：创建新行 |
-| `rows[].values` | object | 是 | 按 property 名给出的值；选项按名称指定 |
+| `rows[].values` | object | 是 | 按 property 名给出的值（见下表） |
+
+| 类型 | 值 |
+| --- | --- |
+| `title` | 字符串，键为 `__title` 或 title 属性的名称 |
+| `text`、`url`、`email`、`phone` | 字符串 |
+| `number` | 数字 |
+| `checkbox` | `true` / `false` |
+| `select`、`status` | 选项名称 |
+| `multi_select` | 选项名称数组 |
+| `date` | `"2026-11-04"`、`"2026-11-04T09:00:00Z"` 或 `{"start", "end"}` |
+| `person` | 用户 id 或邮箱（或数组） |
+| `relation` | 关联数据库中行的 id 或标题（或数组） |
+| `files` | `[{"id", "name", "url"}]` |
+| `formula`、`rollup`、`created_*`、`last_edited_*`、`unique_id` | 只读 |
+
+`notee-create-pages` 的 `pages[].properties` 与 `notee-update-page` 的 `properties` 使用相同格式。
 
 ```json
-{ "database": "0190f3c0-…", "rows": [{ "values": { "Name": "Viết changelog", "Status": "Todo" } }] }
+{ "database": "0190f3c0-…", "rows": [
+  { "values": { "__title": "写更新日志", "Status": "Todo", "Due": "2026-11-20", "Tags": ["docs"], "Owner": "an@example.com" } },
+  { "id": "0190f3c5-…", "values": { "Status": "Done" } }
+] }
 ```
 
 结果：`{"ids": ["0190f3c7-…"]}`。错误：`invalid_params`（`give 1 to 100 rows`）、`row_deleted`、`bad_request`

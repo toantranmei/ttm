@@ -168,20 +168,31 @@ Page bị cắt thêm dòng ``The page was truncated. Read the missing parts wit
 database có thêm `<properties>{…}</properties>`. Có cấu trúc: `{"kind": "page", id, title, icon, url, parent,
 properties?, markdown, truncated, unknown_block_ids}` hoặc `{"kind": "database", id, title, url, properties[], views[]}`.
 
-Văn bản cho database là bảng `| Property | Type |`.
+Có cấu trúc cho database: `{"kind": "database", id, title, icon, url, locked, properties[{id, name, type, options?,
+config}], views[{id, name, type, config}]}`. Văn bản cho database liệt kê mỗi property một dòng (tên, kiểu, `read-only`
+với kiểu tính toán, id, option, và config hữu ích: biểu thức formula, database đích và hai chiều của relation,
+relation/target/fn của rollup, định dạng number, tiền tố unique_id), rồi mỗi view một dòng (tên, kiểu, id, config với id
+property đổi thành tên, bỏ độ rộng cột):
+
+```text
+- **Total** (formula, read-only) id `0190f3c2-…`: expression: `prop("Price") * prop("Qty")`
+- **Customer** (relation) id `0190f3c3-…`: database: `0190f3c9-…`; two-way (back property `0190f3ca-…`)
+- **Theo trạng thái** (board) id `0190f3c4-…`: `{"group_by":{"prop":"Status"}}`
+```
 
 Lỗi: `not_found` (không có hoặc không xem được).
 
 ### notee-query-database
 
-Truy vấn dòng của database bằng SQL chỉ đọc hoặc bộ lọc JSON. Scope `notee:read`.
+Truy vấn dòng của database bằng SQL chỉ đọc, bộ lọc JSON, hoặc không có cả hai để lấy mọi dòng (theo trang). Scope
+`notee:read`.
 
 | Tham số | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `database` | string | có | Id hoặc URL |
-| `sql` | string | một trong hai | `SELECT … FROM rows …`, cột là tên property |
-| `filter` | object | một trong hai | `{"and": [{"property", "op", "value"}]}` |
-| `sorts` | array | | Đi với `filter`: `[{"property": "Due", "direction": "asc"}]` |
+| `sql` | string | | `SELECT … FROM rows …`, cột là tên property; không dùng cùng `filter` |
+| `filter` | object | | `{"and": [{"property", "op", "value"}]}` |
+| `sorts` | array | | Khi không có `sql`: `[{"property": "Due", "direction": "asc"}]` |
 | `page_size` | integer | | 1–100 (mặc định 100) |
 | `cursor` | string | | `next_cursor` của trang trước |
 
@@ -194,9 +205,11 @@ Truy vấn dòng của database bằng SQL chỉ đọc hoặc bộ lọc JSON. 
 ```
 
 Toán tử của `filter`: `eq`, `neq`, `contains`, `not_contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt`, `lte`,
-`in`, `not_in`, `contains_all`, `is_empty`, `is_not_empty`, `between`, `is_relative`. Quy tắc SQL và bộ lọc: [Notee](notee.md).
+`in`, `not_in`, `contains_all`, `is_empty`, `is_not_empty`, `before`, `after`, `between` (`value`: `[từ, đến]`),
+`is_relative` (`value`: `today`, `tomorrow`, `yesterday`, `this_week`, `past_week`, `next_week`, `this_month`,
+`past_month`, `next_month`, `past_year`, `next_year`). Quy tắc SQL và bộ lọc: [Notee](notee.md).
 
-Lỗi: `invalid_params` khi thiếu cả hai hoặc có cả hai; `sql_syntax`, `sql_not_select`, `sql_table`, `sql_function`,
+Lỗi: `invalid_params` khi có cả `sql` và `filter`; `sql_syntax`, `sql_not_select`, `sql_table`, `sql_function`,
 `sql_forbidden`, `sql_error`, `bad_request` (`unknown_prop`, `filter_shape`, `invalid_cursor`), `query_timeout`,
 `result_too_large`, `query_busy`, `sql_sandbox_unavailable`.
 
@@ -292,26 +305,99 @@ Kết quả: `{id, title, url}` của bản sao.
 
 ### notee-create-database
 
-Tạo database. Scope `notee:write`.
+Tạo database kèm icon, property và view. Scope `notee:write`. Kiểu, `config` và formula:
+[Property, view và formula](#property-view-và-formula).
 
 | Tham số | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `parent` | object | có | Đúng một trong `page_id`, `database_id`, `workspace_id` |
 | `title` | string | có | |
-| `properties` | array | | `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; option là tên; kiểu: `text`, `number`, `select`, `multi_select`, `status`, `date`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `relation`, `created_time`, `last_edited_time`, `created_by`, `last_edited_by`, `unique_id` |
+| `icon` | string | | Emoji |
+| `properties` | array | | Property ngoài title: `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`; option là tên |
+| `views` | array | | Mặc định một bảng: `[{"name": "Board", "type": "board", "config": {"group_by": {"prop": "Status"}}}]` |
 
 Kết quả: `{id, title, url}`.
 
 ### notee-update-database
 
-Thêm, sửa, xoá property và view, đổi tên database. Scope `notee:write`.
+Thêm, sửa, xoá property và view, đổi tên hoặc icon database, trong một lần gọi. Scope `notee:write`. Đọc database bằng
+`notee-fetch` trước để biết tên, id và config hiện tại.
 
 | Tham số | Kiểu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `database` | string | có | Id hoặc URL |
-| `changes` | object | có | `{"title": "…", "properties": [...], "views": [...]}`. Property tìm theo `name` (hoặc `id`), chưa có thì tạo mới (khi đó cần `type`): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` thêm hoặc đặt option, `{"name": "Status", "rename": "State"}` đổi tên, `{"name": "Cũ", "delete": true}` xoá. View tương tự: `{"name": "Board", "type": "board"}`, kèm `rename`, `config` hoặc `delete` |
+| `changes` | object | có | `{"title"?: "…", "icon"?: "🧾", "properties"?: [...], "views"?: [...]}`. Property tìm theo `name` (hoặc `id`), chưa có thì tạo mới (khi đó cần `type`): `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` thêm hoặc đặt option, `{"name": "Status", "rename": "State"}` đổi tên, `{"name": "Cũ", "delete": true}` xoá. View tương tự: `{"name": "Board", "type": "board"}`, kèm `rename`, `config` hoặc `delete` |
 
 Kết quả: phản hồi của server (JSON).
+
+### Property, view và formula
+
+Dùng cho `notee-create-database` (`properties`, `views`) và `notee-update-database` (`changes.properties`,
+`changes.views`). Mọi chỗ trỏ tới property đều viết bằng **tên**; server tự đổi thành id.
+
+- Property: `{name, type, options?, config?}`. Sửa một property: `{name (hoặc id), rename?, type?, options?, config?,
+  delete?: true}`. Mỗi database đã có sẵn một property `title`; đổi tên nó bằng `{"name": "Task", "type": "title"}`.
+- `options` (select, multi_select, status) là mảng tên: `["Todo", "Doing", "Done"]`.
+
+| Kiểu | `config` |
+| --- | --- |
+| `text`, `select`, `multi_select`, `status`, `person`, `files`, `checkbox`, `url`, `email`, `phone`, `button` | (không cần) |
+| `number` | `{"format": "number" \| "percent" \| "currency", "currency"?: "VND" \| "USD", "decimals"?: 0}` |
+| `date` | `{"time"?: true}` |
+| `relation` | `{"database_id": "<id>", "two_way"?: true}`; `two_way` tạo luôn property ngược ở database kia |
+| `rollup` | `{"relation": "<tên property relation>", "target": "<tên property ở database liên kết>", "fn": "count" \| "count_values" \| "sum" \| "avg" \| "min" \| "max" \| "median" \| "percent_checked" \| "show_original" \| "earliest" \| "latest" \| "range"}` (vẫn nhận `relation_prop_id`, `target_prop_id`) |
+| `formula` | `{"expression": "prop(\"Price\") * prop(\"Qty\")"}` |
+| `unique_id` | `{"prefix"?: "TSK"}` |
+| `created_time`, `last_edited_time`, `created_by`, `last_edited_by` | (tự động) |
+
+Formula theo kiểu Notion 2.0: `prop("Tên")`, số, `"chuỗi"`, `true`/`false`; toán tử `+ - * / % ^`, `== != > >= < <=`,
+`and or not`; `if(c, a, b)`, `ifs(c1, a, c2, b, ..., khác)`; hàm `length`, `upper`, `lower`, `trim`, `concat`,
+`contains`, `replace`, `replaceAll`, `slice`, `format`, `toNumber`, `round`, `floor`, `ceil`, `abs`, `sqrt`, `min`,
+`max`, `sum`, `now()`, `today()`, `dateAdd(ngày, n, "days" | "weeks" | "months" | "years")`, `dateSubtract`,
+`dateBetween(a, b, đơn vị)`, `formatDate(ngày, "DD/MM/YYYY")`, `year`, `month`, `day`, `empty`. Ví dụ:
+
+```text
+prop("Price") * prop("Qty")
+if(prop("Done"), "Xong", "Chưa")
+dateBetween(prop("Due"), today(), "days")
+```
+
+- View: `{name, type, config?}`; sửa: `{name (hoặc id), rename?, type?, config?, delete?: true}` (`config` được gộp vào
+  cấu hình hiện có: chỉ gửi khoá cần đổi, `null` xoá một khoá). Kiểu: `table`, `board`,
+  `calendar`, `timeline`, `gallery`, `list`, `chart`, `pivot`, `form`, `feed`, `dashboard`.
+
+| Khoá `config` | Dùng cho | Dạng |
+| --- | --- | --- |
+| `filter` | mọi view | như `filter` của `notee-query-database` (`{"property", "op", "value"}`, `and`/`or`) |
+| `sorts` | mọi view | `[{"prop": "Due", "dir": "asc" \| "desc"}]` |
+| `visible` | mọi view | `["Name", "Status"]` |
+| `group_by` | board (bắt buộc: select, status, person), table, list | `{"prop": "Status", "hide_empty"?: true}` |
+| `card` | board, gallery | `{"cover"?: "<property files>", "props": ["Owner"]}` |
+| `date_prop` | calendar | `"Due"` |
+| `start_prop`, `end_prop`?, `scale` | timeline | `"Start"`, `"End"`, `"day"` \| `"week"` \| `"month"` |
+| `cover`, `size` | gallery | `"<property files>"` \| `"body"`, `"s"` \| `"m"` \| `"l"` |
+| `chart`, `x`, `y`, `series`? | chart | `"bar"` \| `"line"` \| `"area"` \| `"pie"` \| `"donut"` \| `"scatter"`; `{"prop", "bucket"?: "day" \| "week" \| "month" \| "year"}`; `[{"prop"?, "fn": "count" \| "sum" \| "avg" \| "min" \| "max"}]`; tên property |
+| `rows`, `cols`, `values`, `totals`? | pivot | `["Owner"]`, `["Status"]`, `[{"prop"?, "fn"}]`, `true` |
+
+```json
+{
+  "parent": { "page_id": "0190f3b0-…" },
+  "title": "Đơn hàng",
+  "icon": "🧾",
+  "properties": [
+    { "name": "Status", "type": "status", "options": ["Mới", "Đã trả"] },
+    { "name": "Price", "type": "number", "config": { "format": "currency", "currency": "VND" } },
+    { "name": "Qty", "type": "number" },
+    { "name": "Total", "type": "formula", "config": { "expression": "prop(\"Price\") * prop(\"Qty\")" } },
+    { "name": "Customer", "type": "relation", "config": { "database_id": "0190f3c9-…", "two_way": true } },
+    { "name": "Code", "type": "unique_id", "config": { "prefix": "ORD" } }
+  ],
+  "views": [
+    { "name": "Bảng", "type": "table", "config": { "sorts": [{ "prop": "Code", "dir": "desc" }] } },
+    { "name": "Theo trạng thái", "type": "board", "config": { "group_by": { "prop": "Status" }, "card": { "props": ["Total"] } } }
+  ]
+}
+```
 
 ### notee-upsert-rows
 
@@ -322,10 +408,29 @@ Tạo hoặc cập nhật 1–100 dòng. Scope `notee:write`.
 | `database` | string | có | Id hoặc URL |
 | `rows` | array | có | 1–100 phần tử `{id?, values}` |
 | `rows[].id` | string | | Có: cập nhật dòng; không: tạo dòng |
-| `rows[].values` | object | có | Giá trị theo tên property; lựa chọn theo tên |
+| `rows[].values` | object | có | Giá trị theo tên property (bảng dưới) |
+
+| Kiểu | Giá trị |
+| --- | --- |
+| `title` | chuỗi, khoá `__title` hoặc tên property title |
+| `text`, `url`, `email`, `phone` | chuỗi |
+| `number` | số |
+| `checkbox` | `true` / `false` |
+| `select`, `status` | tên lựa chọn |
+| `multi_select` | mảng tên lựa chọn |
+| `date` | `"2026-11-04"`, `"2026-11-04T09:00:00Z"` hoặc `{"start", "end"}` |
+| `person` | user id hoặc e-mail (hoặc mảng) |
+| `relation` | id hoặc tiêu đề dòng của database liên kết (hoặc mảng) |
+| `files` | `[{"id", "name", "url"}]` |
+| `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id` | chỉ đọc |
+
+Cùng định dạng cho `pages[].properties` của `notee-create-pages` và `properties` của `notee-update-page`.
 
 ```json
-{ "database": "0190f3c0-…", "rows": [{ "values": { "Name": "Viết changelog", "Status": "Todo" } }] }
+{ "database": "0190f3c0-…", "rows": [
+  { "values": { "__title": "Viết changelog", "Status": "Todo", "Due": "2026-11-20", "Tags": ["docs"], "Owner": "an@example.com" } },
+  { "id": "0190f3c5-…", "values": { "Status": "Done" } }
+] }
 ```
 
 Kết quả: `{"ids": ["0190f3c7-…"]}`. Lỗi: `invalid_params` (`give 1 to 100 rows`), `row_deleted`, `bad_request`

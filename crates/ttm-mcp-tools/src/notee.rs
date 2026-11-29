@@ -12,8 +12,9 @@ use rmcp::model::Tool;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use ttm_api::notee::{QueryRequest, resource_id};
+use ttm_api::notee::{DatabaseSchema, PropertySchema, QueryRequest, resource_id};
 
 pub const SEARCH: &str = "notee-search";
 pub const FETCH: &str = "notee-fetch";
@@ -53,18 +54,23 @@ pub struct FetchArgs {
 pub struct QueryArgs {
     /// Database id or URL.
     pub database: String,
-    /// Read-only SQL over the table `rows`, columns named after properties:
-    /// `SELECT "Name", "Status" FROM rows WHERE "Status" = 'Done' ORDER BY "Due" LIMIT 20`.
+    /// Read-only SQL over the table `rows`, columns named after properties (double-quoted), plus `id`,
+    /// `created_time`, `last_edited_time`, `created_by`, `last_edited_by`:
+    /// `SELECT "Name", "Status" FROM rows WHERE "Status" = 'Done' ORDER BY "Due" LIMIT 20`. Values: select/status
+    /// option name, multi_select JSON array of names, dates ISO 8601 strings, checkbox boolean, formula/rollup computed.
     #[serde(default)]
     pub sql: Option<String>,
-    /// JSON filter instead of SQL: `{"and": [{"property": "Status", "op": "eq", "value": "Done"}]}`.
-    /// Ops: eq, neq, contains, starts_with, gt, gte, lt, lte, is_empty, is_not_empty, in.
+    /// JSON filter instead of SQL: `{"property": "Status", "op": "eq", "value": "Done"}`, nested with
+    /// `{"and": [...]}` / `{"or": [...]}`. Ops: eq, neq, gt, gte, lt, lte, contains, not_contains, contains_all, in,
+    /// not_in (value: array), starts_with, ends_with, is_empty, is_not_empty (no value), before, after (dates),
+    /// between (value: [from, to]), is_relative (value: today, tomorrow, yesterday, this_week, past_week,
+    /// next_week, this_month, past_month, next_month, past_year, next_year). Options by name, dates "2026-11-04".
     #[serde(default)]
     pub filter: Option<Value>,
-    /// With `filter`: `[{"property": "Due", "direction": "asc"}]`.
+    /// Without `sql`: `[{"property": "Due", "direction": "asc"|"desc"}]`.
     #[serde(default)]
     pub sorts: Option<Vec<Value>>,
-    /// 1-100 rows per page.
+    /// 1-100 rows per page (default 100).
     #[serde(default)]
     pub page_size: Option<u32>,
     /// `next_cursor` of the previous page.
@@ -94,16 +100,18 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             FETCH,
             "Read a Notee page as Notee-flavored Markdown (Notion-style tags; spec at notee://spec/markdown), or a database's \
-             properties and views. Accepts an id or URL. Large pages come back with truncated=true and unknown_block_ids; \
-             pass one as `block` to read the rest.",
+             schema: every property with its id, type, options and config (formula expression, relation target, rollup, \
+             number format, unique_id prefix) and every view with its type and config. Accepts an id or URL. Large pages \
+             come back with truncated=true and unknown_block_ids; pass one as `block` to read the rest.",
             schema_for_type::<FetchArgs>(),
         )
         .with_output_schema::<ObjectOut>()
         .annotate(read_only("Fetch page or database")),
         Tool::new(
             QUERY_DATABASE,
-            "Query the rows of a Notee database with read-only SQL (table `rows`, columns = property names) or a JSON filter. \
-             Fetch the database first to learn its properties.",
+            "Query the rows of a Notee database: read-only SQL (table `rows`, columns = property names), or a JSON filter \
+             (with sorts), or neither to list every row; not both. Pages of up to 100 rows: pass next_cursor as `cursor` \
+             for more. Fetch the database first to learn its properties.",
             schema_for_type::<QueryArgs>(),
         )
         .with_output_schema::<QueryOut>()
@@ -165,30 +173,191 @@ async fn fetch<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>
     let fetched = backend.notee_fetch(&id, args.block.as_deref()).await?;
     let text = match &fetched {
         Fetched::Page(page) => render_page(page),
-        Fetched::Database(db) => {
-            let rows: Vec<Vec<String>> = db
-                .properties
-                .iter()
-                .map(|p| vec![p.name.clone(), p.kind.clone()])
-                .collect();
-            Md::title(
-                "○",
-                format!("{} (database {id})", db.title.as_deref().unwrap_or("")),
-            )
-            .table(&["Property", "Type"], &rows)
-            .kv(&[(
-                "views",
-                if db.views.is_empty() {
-                    String::new()
-                } else {
-                    db.views.len().to_string()
-                },
-            )])
-            .next(&[(QUERY_DATABASE, "read its rows")])
-            .build()
-        }
+        Fetched::Database(db) => render_database(db, &id),
     };
     Ok(ToolOutput::with_text(to_value(&fetched), text))
+}
+
+/// Property types the server computes: read-only in rows.
+pub const COMPUTED_TYPES: &[&str] = &[
+    "formula",
+    "rollup",
+    "created_time",
+    "last_edited_time",
+    "created_by",
+    "last_edited_by",
+    "unique_id",
+];
+
+/// Text handed to the model for a database: one line per property (id, type, options, useful config) and per view
+/// (type and config, property ids shown as names).
+pub fn render_database(db: &DatabaseSchema, id: &str) -> String {
+    let names: HashMap<&str, &str> = db
+        .properties
+        .iter()
+        .filter_map(|p| p.id.as_deref().map(|id| (id, p.name.as_str())))
+        .collect();
+    let title = format!(
+        "{}{} (database {id})",
+        db.icon.as_deref().map(|i| format!("{i} ")).unwrap_or_default(),
+        db.title.as_deref().unwrap_or("")
+    );
+    let mut md = Md::title("○", title).kv(&[
+        ("url", db.url.clone().unwrap_or_default()),
+        (
+            "locked",
+            if db.locked == Some(true) {
+                "yes (properties and views cannot change)".to_string()
+            } else {
+                String::new()
+            },
+        ),
+    ]);
+    let props: Vec<String> = db.properties.iter().map(|p| property_line(p, &names)).collect();
+    md = md.text(format!("Properties ({}):\n{}", props.len(), props.join("\n")));
+    let views: Vec<String> = db.views.iter().map(|v| view_line(v, &names)).collect();
+    if !views.is_empty() {
+        md = md.text(format!("Views ({}):\n{}", views.len(), views.join("\n")));
+    }
+    md.next(&[
+        (QUERY_DATABASE, "read its rows"),
+        ("notee-upsert-rows", "write rows (values by property name)"),
+        ("notee-update-database", "change properties or views"),
+    ])
+    .build()
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+/// `- **Name** (type) id \`…\`: details`.
+fn property_line(p: &PropertySchema, names: &HashMap<&str, &str>) -> String {
+    let mut line = format!("- **{}** ({}", p.name, p.kind);
+    if COMPUTED_TYPES.contains(&p.kind.as_str()) {
+        line.push_str(", read-only");
+    }
+    line.push(')');
+    if let Some(id) = &p.id {
+        let _ = write!(line, " id `{id}`");
+    }
+    let details = property_details(p, names);
+    if !details.is_empty() {
+        let _ = write!(line, ": {}", details.join("; "));
+    }
+    line
+}
+
+fn property_details(p: &PropertySchema, names: &HashMap<&str, &str>) -> Vec<String> {
+    let null = Value::Null;
+    let config = p.config.as_ref().unwrap_or(&null);
+    let mut out = Vec::new();
+    let options = p.options.as_ref().or_else(|| config.get("options"));
+    if let Some(options) = options.and_then(Value::as_array) {
+        let list: Vec<&str> = options
+            .iter()
+            .filter_map(|o| o.as_str().or_else(|| str_of(o, "name")))
+            .collect();
+        if !list.is_empty() {
+            out.push(format!("options: {}", list.join(", ")));
+        }
+    }
+    let name_of = |key: &str, id_key: &str| {
+        str_of(config, key)
+            .or_else(|| str_of(config, id_key).map(|id| names.get(id).copied().unwrap_or(id)))
+            .map(String::from)
+    };
+    match p.kind.as_str() {
+        "number" => {
+            if let Some(format) = str_of(config, "format") {
+                let mut f = format!("format: {format}");
+                if let Some(currency) = str_of(config, "currency") {
+                    let _ = write!(f, " {currency}");
+                }
+                if let Some(decimals) = config.get("decimals").and_then(Value::as_u64) {
+                    let _ = write!(f, ", {decimals} decimals");
+                }
+                out.push(f);
+            }
+        }
+        "formula" => {
+            if let Some(expression) = str_of(config, "expression") {
+                out.push(format!("expression: `{expression}`"));
+            }
+        }
+        "relation" => {
+            if let Some(db) = str_of(config, "database_id") {
+                out.push(format!("database: `{db}`"));
+            }
+            match str_of(config, "two_way_prop_id") {
+                Some(back) => out.push(format!("two-way (back property `{back}`)")),
+                None if config.get("two_way").and_then(Value::as_bool) == Some(true) => {
+                    out.push("two-way".into());
+                }
+                None => {}
+            }
+        }
+        "rollup" => {
+            if let Some(relation) = name_of("relation", "relation_prop_id") {
+                out.push(format!("relation: {relation}"));
+            }
+            if let Some(target) = name_of("target", "target_prop_id") {
+                out.push(format!("target: {target}"));
+            }
+            if let Some(f) = str_of(config, "fn") {
+                out.push(format!("fn: {f}"));
+            }
+        }
+        "unique_id" => {
+            if let Some(prefix) = str_of(config, "prefix") {
+                out.push(format!("prefix: {prefix}"));
+            }
+        }
+        "date" if config.get("time").and_then(Value::as_bool) == Some(true) => {
+            out.push("with time".into());
+        }
+        _ => {}
+    }
+    out
+}
+
+/// `- **Name** (type) id \`…\`: {config}` with property ids replaced by names and column widths left out.
+fn view_line(view: &Value, names: &HashMap<&str, &str>) -> String {
+    let mut line = format!(
+        "- **{}** ({})",
+        str_of(view, "name").unwrap_or(""),
+        str_of(view, "type").unwrap_or("table")
+    );
+    if let Some(id) = str_of(view, "id") {
+        let _ = write!(line, " id `{id}`");
+    }
+    if let Some(Value::Object(config)) = view.get("config") {
+        let mut config = config.clone();
+        config.remove("widths");
+        if !config.is_empty() {
+            let config = ids_to_names(Value::Object(config), names);
+            let _ = write!(line, ": `{config}`");
+        }
+    }
+    line
+}
+
+/// Strings and object keys equal to a property id become the property's name.
+fn ids_to_names(value: Value, names: &HashMap<&str, &str>) -> Value {
+    let rename = |s: String| match names.get(s.as_str()) {
+        Some(name) => (*name).to_string(),
+        None => s,
+    };
+    match value {
+        Value::String(s) => Value::String(rename(s)),
+        Value::Array(list) => Value::Array(list.into_iter().map(|v| ids_to_names(v, names)).collect()),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(k, v)| (rename(k), ids_to_names(v, names)))
+                .collect(),
+        ),
+        other => other,
+    }
 }
 
 /// Markdown handed to the model for a page.
@@ -224,9 +393,9 @@ pub fn render_page(page: &ttm_api::notee::PageMarkdown) -> String {
 
 async fn query<B: Backend + ?Sized>(backend: &B, args: Option<Map<String, Value>>) -> ToolResult {
     let args: QueryArgs = parse_required(args)?;
-    if args.sql.is_some() == args.filter.is_some() {
+    if args.sql.is_some() && args.filter.is_some() {
         return Err(ToolFailure::InvalidArgs(
-            "give exactly one of `sql` or `filter`".into(),
+            "give `sql` or `filter`, not both (neither lists every row)".into(),
         ));
     }
     let request = QueryRequest {

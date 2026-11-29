@@ -320,7 +320,7 @@ ttm notes query <database> --sql 'SELECT * FROM rows' --page-size 50 --cursor ey
 A page has 1–100 rows (default 100). The JSON result has `columns`, `rows` (`id`, `values` by column name), and
 `next_cursor` (`null` on the last page). With SQL, the `id` column is empty if the `SELECT` doesn't select `id`.
 
-Over MCP, pass exactly **one** of `sql` or `filter` to `notee-query-database`.
+Over MCP, pass `sql` or `filter` to `notee-query-database`, not both; with neither it lists every row (paged).
 
 ### Write and delete rows
 

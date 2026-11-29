@@ -71,7 +71,7 @@ pub struct NewPageArg {
     /// Body in Notee-flavored Markdown (see notee://spec/markdown).
     #[serde(default)]
     pub content: Option<String>,
-    /// Row values when the parent is a database, by property name.
+    /// Row values when the parent is a database, by property name (formats as in notee-upsert-rows).
     #[serde(default)]
     pub properties: Option<Map<String, Value>>,
 }
@@ -110,7 +110,7 @@ pub struct UpdatePageArgs {
     pub allow_deleting_content: bool,
     #[serde(default)]
     pub title: Option<String>,
-    /// Row properties to change (database rows).
+    /// Row properties to change (database rows), by name; formats as in notee-upsert-rows.
     #[serde(default)]
     pub properties: Option<Map<String, Value>>,
     /// `apply` (default) writes now; `suggest` proposes the change for people to accept or reject.
@@ -149,16 +149,68 @@ pub struct PageArg {
     pub page: String,
 }
 
+/// What `notee-create-database` and `notee-update-database` accept for properties, views and formulas.
+macro_rules! schema_reference {
+    () => {
+        "PROPERTY {name, type, options?, config?}; to change one: {name (or id), rename?, type?, options?, config?, \
+         delete?: true}. Types: text, number, select, multi_select, status, date, person, files, checkbox, url, email, \
+         phone, relation, rollup, formula, created_time, last_edited_time, created_by, last_edited_by, unique_id, \
+         button. Every database already has one title property: rename it with {\"name\": \"Task\", \"type\": \"title\"}. \
+         options (select, multi_select, status) are names: [\"Todo\", \"Doing\", \"Done\"]. config by type: \
+         number {\"format\": \"number\"|\"percent\"|\"currency\", \"currency\"?: \"VND\"|\"USD\", \"decimals\"?: 0}; \
+         date {\"time\"?: true}; relation {\"database_id\": \"<id>\", \"two_way\"?: true} (two_way also adds the back \
+         property in the other database); rollup {\"relation\": \"<relation property name>\", \"target\": \"<property \
+         name in the related database>\", \"fn\": count|count_values|sum|avg|min|max|median|percent_checked|\
+         show_original|earliest|latest|range}; formula {\"expression\": \"...\"}; unique_id {\"prefix\"?: \"TSK\"}. \
+         FORMULA (Notion 2.0-like): prop(\"Name\"), numbers, \"text\", true/false; + - * / % ^, == != > >= < <=, and \
+         or not; if(c, a, b), ifs(c1, a, c2, b, else); length, upper, lower, trim, concat, contains, replace, \
+         replaceAll, slice, format, toNumber, round, floor, ceil, abs, sqrt, min, max, sum, now(), today(), \
+         dateAdd(date, n, \"days\"|\"weeks\"|\"months\"|\"years\"), dateSubtract, dateBetween(a, b, unit), \
+         formatDate(date, \"DD/MM/YYYY\"), year, month, day, empty. Examples: prop(\"Price\") * prop(\"Qty\"); \
+         if(prop(\"Done\"), \"Yes\", \"No\"); dateBetween(prop(\"Due\"), today(), \"days\"). \
+         VIEW {name, type, config?}; to change one: {name (or id), rename?, type?, config?, delete?: true} (config is \
+         merged into the current one: give only the keys to change, null removes a key). Types: \
+         table, board, calendar, timeline, gallery, list, chart, pivot, form, feed, dashboard. config uses property \
+         NAMES: filter (as in notee-query-database: {\"property\", \"op\", \"value\"}, and/or), sorts [{\"prop\", \
+         \"dir\": \"asc\"|\"desc\"}], visible [names], group_by {\"prop\", \"hide_empty\"?} (required by board: a \
+         select, status or person property), card {\"cover\"?, \"props\": [names]} (board, gallery); calendar \
+         {\"date_prop\"}; timeline {\"start_prop\", \"end_prop\"?, \"scale\": day|week|month}; gallery {\"cover\"?: \
+         <files property>|\"body\", \"size\": s|m|l}; chart {\"chart\": bar|line|area|pie|donut|scatter, \"x\": \
+         {\"prop\", \"bucket\"?: day|week|month|year}, \"y\": [{\"prop\"?, \"fn\": count|sum|avg|min|max}], \
+         \"series\"?: name}; pivot {\"rows\": [names], \"cols\": [names], \"values\": [{\"prop\"?, \"fn\"}], \
+         \"totals\"?: true}."
+    };
+}
+
+/// How row values are written (`notee-upsert-rows`, rows made by `notee-create-pages`).
+macro_rules! row_values {
+    () => {
+        "Values by property name; the title by `__title` or the title property's name. text, url, email, phone: \
+         strings; number: number; checkbox: true/false; select, status: option name; multi_select: [names]; date: \
+         \"2026-11-04\", \"2026-11-04T09:00:00Z\" or {\"start\", \"end\"}; person: user id or e-mail (or a list); \
+         relation: row id or row title of the related database (or a list); files: [{\"id\", \"name\", \"url\"}]. \
+         formula, rollup, created_time, last_edited_time, created_by, last_edited_by and unique_id are computed \
+         (read-only)."
+    };
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateDatabaseArgs {
     pub parent: ParentArg,
     pub title: String,
-    /// Properties besides the title: `[{"name": "Status", "type": "select", "options": ["Todo", "Done"]}]`
-    /// (options are names). Types: text, number, select, multi_select, status, date, person, files, checkbox, url,
-    /// email, phone, relation, created_time, last_edited_time, created_by, last_edited_by, unique_id.
+    /// Emoji.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Properties besides the title (see the tool description): `[{"name": "Status", "type": "status", "options":
+    /// ["Todo", "Done"]}, {"name": "Price", "type": "number", "config": {"format": "currency", "currency": "VND"}},
+    /// {"name": "Total", "type": "formula", "config": {"expression": "prop(\"Price\") * prop(\"Qty\")"}}]`.
     #[serde(default)]
     pub properties: Vec<Value>,
+    /// Views (default: one table): `[{"name": "Board", "type": "board", "config": {"group_by": {"prop": "Status"}}}]`;
+    /// config by property name.
+    #[serde(default)]
+    pub views: Vec<Value>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -166,11 +218,11 @@ pub struct CreateDatabaseArgs {
 pub struct UpdateDatabaseArgs {
     /// Database id or URL.
     pub database: String,
-    /// `{"title": "…", "properties": [...], "views": [...]}`. A property is found by `name` (or `id`) and created
-    /// when it does not exist (then `type` is required): `{"name": "Status", "type": "select", "options": ["Todo",
-    /// "Done"]}` adds or sets options, `{"name": "Status", "rename": "State"}` renames, `{"name": "Old", "delete":
-    /// true}` removes. Views alike: `{"name": "Board", "type": "board"}` (table, board, calendar, timeline, gallery,
-    /// list, chart, form…), with `rename`, `config` or `delete`.
+    /// `{"title"?: "…", "icon"?: "emoji", "properties"?: [...], "views"?: [...]}` (see the tool description). A
+    /// property or view is found by `name` (or `id`) and created when it does not exist (then `type` is required):
+    /// `{"name": "Status", "type": "select", "options": ["Todo", "Done"]}` adds it or sets its options, `{"name":
+    /// "Status", "rename": "State"}` renames, `{"name": "Old", "delete": true}` removes; `{"name": "Board", "type":
+    /// "board", "config": {"group_by": {"prop": "Status"}}}` adds a view.
     pub changes: Map<String, Value>,
 }
 
@@ -226,7 +278,8 @@ pub struct RowArg {
     /// Existing row id to update; omit to create a row.
     #[serde(default)]
     pub id: Option<String>,
-    /// Values by property name.
+    /// Values by property name: `{"__title": "Write docs", "Status": "Doing", "Due": "2026-11-20", "Tags": ["docs"],
+    /// "Owner": "an@example.com", "Done": false}`.
     pub values: Map<String, Value>,
 }
 
@@ -297,19 +350,34 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(DUPLICATE_PAGE, "Duplicate a Notee page with its content.", schema_for_type::<PageArg>())
             .with_output_schema::<ObjectOut>()
             .annotate(writes("Duplicate page", false)),
-        Tool::new(CREATE_DATABASE, "Create a Notee database with properties.", schema_for_type::<CreateDatabaseArgs>())
-            .with_output_schema::<ObjectOut>()
+        Tool::new(
+            CREATE_DATABASE,
+            concat!(
+                "Create a Notee database with an icon, properties and views (property names in view config; the server \
+                 makes ids). Answers {id, title, url}. ",
+                schema_reference!()
+            ),
+            schema_for_type::<CreateDatabaseArgs>(),
+        )
+        .with_output_schema::<ObjectOut>()
             .annotate(writes("Create database", false)),
         Tool::new(
             UPDATE_DATABASE,
-            "Change a Notee database: add, update or remove properties and views, rename it.",
+            concat!(
+                "Change a Notee database: rename it, set its icon, add, change or remove properties and views in one \
+                 call. notee-fetch it first for the current names, ids and config. ",
+                schema_reference!()
+            ),
             schema_for_type::<UpdateDatabaseArgs>(),
         )
         .with_output_schema::<ObjectOut>()
             .annotate(writes("Update database", true)),
         Tool::new(
             UPSERT_ROWS,
-            "Create or update up to 100 rows of a Notee database (values by property name).",
+            concat!(
+                "Create (no id) or update (id: only the given values change) up to 100 rows of a Notee database. ",
+                row_values!()
+            ),
             schema_for_type::<UpsertRowsArgs>(),
         )
         .with_output_schema::<ObjectOut>()
@@ -453,7 +521,9 @@ async fn create_database<B: Backend + ?Sized>(backend: &B, args: Option<Map<Stri
     let request = CreateDatabase {
         parent: args.parent.into_parent()?,
         title: args.title,
+        icon: args.icon,
         properties: args.properties,
+        views: args.views,
     };
     let db = backend.notee_create_database(&request).await?;
     let text = pages_md("Database created", std::slice::from_ref(&db));

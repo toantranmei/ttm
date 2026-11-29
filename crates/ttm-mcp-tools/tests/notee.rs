@@ -159,7 +159,7 @@ async fn fetch_database_from_a_server_without_the_is_database_rule() {
 }
 
 #[tokio::test]
-async fn query_requires_exactly_one_of_sql_or_filter() {
+async fn query_takes_sql_or_filter_or_neither_but_not_both() {
     let (server, set) = setup().await;
     Mock::given(method("POST"))
         .and(path(format!("/api/v1/databases/{DB}/query")))
@@ -169,11 +169,33 @@ async fn query_requires_exactly_one_of_sql_or_filter() {
         })))
         .mount(&server)
         .await;
-    assert!(
-        set.call("notee-query-database", args(json!({"database": DB})))
-            .await
-            .is_err()
-    );
+    // Neither: every row, the body carries no sql and no filter.
+    Mock::given(method("POST"))
+        .and(path(format!("/api/v1/databases/{DB}/query")))
+        .and(body_json(json!({"page_size": 20})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "columns": ["Name"], "rows": [{"id": "r1", "values": {"Name": "A"}}, {"id": "r2", "values": {"Name": "B"}}],
+            "next_cursor": "c2"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let both = set
+        .call(
+            "notee-query-database",
+            args(json!({"database": DB, "sql": "SELECT * FROM rows", "filter": {"property": "Name", "op": "is_empty"}})),
+        )
+        .await;
+    assert!(both.is_err());
+    let all = set
+        .call(
+            "notee-query-database",
+            args(json!({"database": DB, "page_size": 20})),
+        )
+        .await
+        .unwrap();
+    assert!(all.content[0].as_text().unwrap().text.contains("cursor `c2`"));
+    assert_eq!(all.structured_content.unwrap()["rows"][1]["id"], "r2");
     let out = set
         .call(
             "notee-query-database",
@@ -182,6 +204,59 @@ async fn query_requires_exactly_one_of_sql_or_filter() {
         .await
         .unwrap();
     assert_eq!(out.structured_content.unwrap()["rows"][0]["values"]["Name"], "A");
+}
+
+#[tokio::test]
+async fn fetch_database_text_shows_ids_config_and_views() {
+    let (server, set) = setup().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/pages/{DB}/markdown")))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "status": 400, "code": "bad_request", "title": "this is a database", "rule": "is_database"
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/databases/{DB}/schema")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": DB, "title": "Orders", "icon": "🧾", "url": "https://x/db", "locked": false,
+            "properties": [
+                {"id": DB, "name": "Order", "type": "title", "config": {}},
+                {"id": "p-status", "name": "Status", "type": "status", "options": ["New", "Paid"], "config": {}},
+                {"id": "p-price", "name": "Price", "type": "number", "config": {"format": "currency", "currency": "VND", "decimals": 0}},
+                {"id": "p-total", "name": "Total", "type": "formula", "config": {"expression": "prop(\"Price\") * prop(\"Qty\")"}},
+                {"id": "p-cust", "name": "Customer", "type": "relation", "config": {"database_id": "db-2", "two_way_prop_id": "p-back"}},
+                {"id": "p-n", "name": "Orders count", "type": "rollup", "config": {"relation_prop_id": "p-cust", "target_prop_id": "t-1", "fn": "count"}},
+                {"id": "p-code", "name": "Code", "type": "unique_id", "config": {"prefix": "ORD"}}
+            ],
+            "views": [
+                {"id": "v1", "name": "Pipeline", "type": "board", "config": {"group_by": {"prop": "p-status"}, "widths": {"p-price": 120}}}
+            ]
+        })))
+        .mount(&server)
+        .await;
+    let out = set.call("notee-fetch", args(json!({"id": DB}))).await.unwrap();
+    let text = out.content[0].as_text().unwrap().text.clone();
+    for needle in [
+        "🧾 Orders",
+        "**Status** (status) id `p-status`: options: New, Paid",
+        "format: currency VND, 0 decimals",
+        "**Total** (formula, read-only) id `p-total`: expression: `prop(\"Price\") * prop(\"Qty\")`",
+        "database: `db-2`; two-way (back property `p-back`)",
+        "relation: Customer; target: t-1; fn: count",
+        "prefix: ORD",
+        "**Pipeline** (board) id `v1`: `{\"group_by\":{\"prop\":\"Status\"}}`",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in\n{text}");
+    }
+    assert!(!text.contains("widths"), "{text}");
+    let db = out.structured_content.unwrap();
+    assert_eq!(
+        db["properties"][3]["config"]["expression"],
+        "prop(\"Price\") * prop(\"Qty\")"
+    );
+    assert_eq!(db["views"][0]["config"]["widths"]["p-price"], 120);
+    assert_eq!(db["icon"], "🧾");
 }
 
 #[tokio::test]

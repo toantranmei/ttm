@@ -310,7 +310,7 @@ ttm notes query <database> --sql 'SELECT * FROM rows' --page-size 50 --cursor ey
 每页 1–100 行（默认 100）。JSON 结果：`columns`、`rows`（`id`、按列名给出的 `values`）、`next_cursor`（最后一页
 为 `null`）。使用 SQL 时，如果 `SELECT` 语句没有选择 `id`，`id` 列为空。
 
-在 MCP 中，向 `notee-query-database` 传入 `sql` 或 `filter` 中的**恰好一个**。
+在 MCP 中，向 `notee-query-database` 传入 `sql` 或 `filter`，不能同时给出；两者都不给则列出所有行（分页）。
 
 ### 写入和删除行
 

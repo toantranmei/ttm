@@ -59,7 +59,7 @@ pub struct ResourceSummary {
     pub url: Option<String>,
 }
 
-/// One property of a database (`GET /databases/{id}/schema`, assumed `{id?, name, type, options?}`).
+/// One property of a database (`GET /databases/{id}/schema`: `{id, name, type, options?, config}`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PropertySchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,26 +67,40 @@ pub struct PropertySchema {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: String,
+    /// Option names of select / multi_select / status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Value>,
+    /// Per-type settings: formula `expression`, relation `database_id`, rollup `relation`/`target`/`fn`, number
+    /// `format`, unique_id `prefix`…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<Value>,
+    /// Anything else the server sends (kept for structured output).
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
-/// `GET /databases/{id}/schema` (assumed `{id, title, properties[], views[]}`).
+/// `GET /databases/{id}/schema`: `{id, title, icon, url, locked, properties[], views[{id, name, type, config}]}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DatabaseSchema {
     #[serde(default)]
     pub id: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     #[serde(default)]
     pub url: Option<String>,
+    /// The schema is locked: properties and views cannot change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<bool>,
     #[serde(default)]
     pub properties: Vec<PropertySchema>,
+    /// `{id, name, type, config}`, as the server sends them.
     #[serde(default)]
     pub views: Vec<Value>,
 }
 
-/// `POST /databases/{id}/query` body. Either `sql` or `filter`.
+/// `POST /databases/{id}/query` body: `sql`, or `filter` (with `sorts`), or neither for every row.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QueryRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -419,13 +433,19 @@ pub struct UpdateResult {
 }
 
 /// `POST /databases` body.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CreateDatabase {
     pub parent: Parent,
     pub title: String,
-    /// `[{"name": "Status", "type": "select", "options": [...]}]`.
+    /// Emoji.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// `[{"name": "Status", "type": "select", "options": ["Todo", "Done"], "config"?: {…}}]`.
     #[serde(default)]
     pub properties: Vec<Value>,
+    /// `[{"name": "Board", "type": "board", "config"?: {"group_by": {"prop": "Status"}}}]` (property names).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<Value>,
 }
 
 /// One row of `rows/upsert`: no `id` creates a row.
@@ -650,6 +670,45 @@ mod tests {
             serde_json::to_value(&q).unwrap(),
             serde_json::json!({"sql": "SELECT * FROM rows"})
         );
+    }
+
+    #[test]
+    fn create_database_skips_empty_icon_and_views() {
+        let mut request = CreateDatabase {
+            parent: Parent::page("p0"),
+            title: "Tasks".into(),
+            ..CreateDatabase::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&request).unwrap(),
+            serde_json::json!({"parent": {"page_id": "p0"}, "title": "Tasks", "properties": []})
+        );
+        request.icon = Some("✅".into());
+        request.views = vec![serde_json::json!({"name": "Board", "type": "board"})];
+        let body = serde_json::to_value(&request).unwrap();
+        assert_eq!(
+            (body["icon"].as_str(), body["views"][0]["type"].as_str()),
+            (Some("✅"), Some("board"))
+        );
+    }
+
+    #[test]
+    fn database_schema_keeps_config_and_unknown_fields() {
+        let schema: DatabaseSchema = serde_json::from_value(serde_json::json!({
+            "id": "d1", "title": "Tasks", "icon": "✅", "url": "https://x/d1", "locked": false,
+            "properties": [{"id": "f1", "name": "Total", "type": "formula", "position": "a1",
+                "config": {"expression": "prop(\"Price\") * 2"}}],
+            "views": [{"id": "v1", "name": "Board", "type": "board", "config": {"group_by": {"prop": "s1"}}}]
+        }))
+        .unwrap();
+        assert_eq!(schema.icon.as_deref(), Some("✅"));
+        assert_eq!(
+            schema.properties[0].config.as_ref().unwrap()["expression"],
+            "prop(\"Price\") * 2"
+        );
+        let back = serde_json::to_value(&schema).unwrap();
+        assert_eq!(back["properties"][0]["position"], "a1");
+        assert_eq!(back["views"][0]["config"]["group_by"]["prop"], "s1");
     }
 
     #[test]
