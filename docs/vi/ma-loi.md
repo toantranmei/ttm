@@ -105,6 +105,7 @@ nhập, file không đọc được…).
 | `would_delete_truncated` | 409 | Bỏ dòng `<truncated/>` của page dài | Giữ dòng đó ở cuối, hoặc `allow_deleting_content` |
 | rule `one_of` | 400 | Không có gì để đổi, hoặc dùng cả `update_content` lẫn `replace_content` | Chọn một |
 | rule `suggest_content_only` | 400 | Đề xuất kèm `title`/`properties` | Đổi tiêu đề, cột bằng `mode: apply` |
+| `agent_suggest_only` | 403 | Workspace nhận thay đổi của agent dưới dạng đề xuất | Sửa nội dung bằng `mode: suggest`; việc khác để người làm |
 | rule `mode` | 400 | `mode` khác `apply`/`suggest` | |
 | rule `is_database` | 400 | Đọc database như page | Dùng `notee-fetch` (trả schema) hoặc `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | Tạo 0 hoặc hơn 20 page một lần | 1–20 |

@@ -105,6 +105,7 @@ section: reference
 | `would_delete_truncated` | 409 | 去掉了长页面的 `<truncated/>` 行 | 将该行保留在末尾，或使用 `allow_deleting_content` |
 | rule `one_of` | 400 | 没有要修改的内容，或同时使用了 `update_content` 和 `replace_content` | 二选一 |
 | rule `suggest_content_only` | 400 | 修改建议中带有 `title`/`properties` | 修改标题、列请使用 `mode: apply` |
+| `agent_suggest_only` | 403 | 工作区把 agent 的修改作为修改建议 | 用 `mode: suggest` 修改内容；其他操作由人完成 |
 | rule `mode` | 400 | `mode` 不是 `apply`/`suggest` | |
 | rule `is_database` | 400 | 把数据库当作页面读取 | 使用 `notee-fetch`（返回 schema）或 `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | 一次创建 0 个或超过 20 个页面 | 1–20 |

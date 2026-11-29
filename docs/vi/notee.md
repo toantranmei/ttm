@@ -168,7 +168,9 @@ Suggestion 0190f3d1-… created.
 đổi hoặc cả đề xuất.
 
 - Khi không truyền `--suggest` (MCP: không truyền `mode`), token đi theo cài đặt **agent_write_mode** của workspace:
-  `direct` (mặc định) ghi thẳng, `suggest` thì mọi lần ghi của agent thành đề xuất.
+  `direct` (mặc định) ghi thẳng, `suggest` thì mọi lần ghi của agent thành đề xuất. Khi đó agent **không** ép được
+  `mode: apply`, và cũng không tạo, đổi tên, di chuyển, xoá page, ghi database hay chấp nhận đề xuất
+  (`403 agent_suggest_only`); comment vẫn được.
 - Token chỉ có `notee:comment` (không có `notee:write`) **luôn** đề xuất; ép `mode: apply` sẽ bị `403 insufficient_scope`.
 - Đề xuất chỉ đổi nội dung; MCP gửi `title` hoặc `properties` kèm `mode: suggest` bị từ chối (`suggest_content_only`).
 

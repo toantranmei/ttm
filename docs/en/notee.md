@@ -172,7 +172,9 @@ A suggestion doesn't change the page; the editor shows it as a tracked change so
 **accept** or **reject** it, change by change or as a whole.
 
 - When you don't pass `--suggest` (MCP: don't pass `mode`), the token follows the workspace's **agent_write_mode**
-  setting: `direct` (default) writes directly, `suggest` turns every agent write into a suggestion.
+  setting: `direct` (default) writes directly, `suggest` turns every agent write into a suggestion. An agent then
+  **cannot** force `mode: apply`, nor create, rename, move or delete pages, write databases or accept suggestions
+  (`403 agent_suggest_only`); comments still work.
 - A token with only `notee:comment` (no `notee:write`) **always** suggests; forcing `mode: apply` fails with
   `403 insufficient_scope`.
 - Suggestions only change content; an MCP call that sends `title` or `properties` with `mode: suggest` is rejected

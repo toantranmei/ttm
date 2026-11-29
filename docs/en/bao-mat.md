@@ -27,8 +27,9 @@ section: more
   needs `factory:read`.
 - **Restrict a token to one workspace** when you create a PAT, or with the *Limit to workspace* field when you approve a
   sign-in.
-- To let an agent only **suggest** edits instead of writing directly: grant `notee:comment` without `notee:write`, or set
-  `agent_write_mode = suggest` for the workspace.
+- To let an agent only **suggest** edits instead of writing directly: grant `notee:comment` without `notee:write` (on
+  the consent screen, tick *Only comments and suggested edits in Notee*), or set `agent_write_mode = suggest` for the
+  workspace (no direct write gets through then, `mode: apply` included).
 - Effective permissions are always the intersection of the token's scopes and your own permissions on the resource: a
   token can never do more than you can.
 - Sensitive actions **cannot be done with a token**, whatever the scope: creating/listing tokens, sharing, billing,

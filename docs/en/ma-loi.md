@@ -105,6 +105,7 @@ not signed in, a file that can't be read…).
 | `would_delete_truncated` | 409 | Drops the `<truncated/>` line of a long page | Keep that line at the end, or `allow_deleting_content` |
 | rule `one_of` | 400 | Nothing to change, or both `update_content` and `replace_content` used | Pick one |
 | rule `suggest_content_only` | 400 | A suggestion with `title`/`properties` | Change the title and columns with `mode: apply` |
+| `agent_suggest_only` | 403 | The workspace takes agents' changes as suggestions | Edit content with `mode: suggest`; leave the rest to a person |
 | rule `mode` | 400 | `mode` other than `apply`/`suggest` | |
 | rule `is_database` | 400 | Reading a database as a page | Use `notee-fetch` (returns the schema) or `GET /databases/{id}/schema` |
 | rule `batch_size` | 400 | Creating 0 or more than 20 pages at once | 1–20 |

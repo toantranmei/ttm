@@ -167,7 +167,8 @@ Suggestion 0190f3d1-… created.
 修改建议不会改动页面；编辑器会将其显示为 tracked change，供有编辑权限的人逐项或整体**接受**或**拒绝**。
 
 - 未传 `--suggest`（MCP：未传 `mode`）时，token 遵循工作区的 **agent_write_mode** 设置：
-  `direct`（默认）直接写入，`suggest` 则 agent 的所有写入都变成修改建议。
+  `direct`（默认）直接写入，`suggest` 则 agent 的所有写入都变成修改建议。此时 agent **不能**强制 `mode: apply`，
+  也不能创建、重命名、移动、删除页面，写入数据库或接受修改建议（`403 agent_suggest_only`）；评论仍可使用。
 - 只有 `notee:comment`（没有 `notee:write`）的 token **总是**提出修改建议；强制 `mode: apply` 会得到 `403 insufficient_scope`。
 - 修改建议只能修改内容；MCP 在 `mode: suggest` 中附带 `title` 或 `properties` 会被拒绝（`suggest_content_only`）。
 

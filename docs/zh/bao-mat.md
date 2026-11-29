@@ -23,8 +23,8 @@ section: more
 
 - 选择刚好够用的 scope：只读取 Notee 的脚本需要 `workspace:read notee:read`；检查计划的 CI 需要 `factory:read`。
 - 创建 PAT 时，或在授权登录时的 *限定工作区* 字段中，**把 token 限定到单个工作区**。
-- 希望 agent 只**建议**修改而不直接写入：授予 `notee:comment` 而不授予 `notee:write`，或者为工作区设置
-  `agent_write_mode = suggest`。
+- 希望 agent 只**建议**修改而不直接写入：授予 `notee:comment` 而不授予 `notee:write`（授权应用时勾选
+  *在 Notee 中只允许评论和建议修改*），或者为工作区设置 `agent_write_mode = suggest`（此时任何直接写入都会被拒绝，包括 `mode: apply`）。
 - 实际权限始终是 scope 与你对资源权限的交集：token 永远不能做超出你本人权限的事。
 - 敏感操作无论 scope 如何都**无法通过 token 完成**：创建/列出 token、共享、付款、删除页面、创建
   工作区、管理操作（`token_not_allowed`）。

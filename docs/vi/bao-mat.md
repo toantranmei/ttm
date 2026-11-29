@@ -23,8 +23,9 @@ section: more
 
 - Chọn scope vừa đủ: script chỉ đọc Notee cần `workspace:read notee:read`; CI kiểm kế hoạch cần `factory:read`.
 - **Giới hạn token vào một workspace** khi tạo PAT hoặc ở ô *Giới hạn trong workspace* lúc cho phép đăng nhập.
-- Muốn agent chỉ **đề xuất** sửa, không ghi thẳng: cấp `notee:comment` mà không cấp `notee:write`, hoặc đặt
-  `agent_write_mode = suggest` cho workspace.
+- Muốn agent chỉ **đề xuất** sửa, không ghi thẳng: cấp `notee:comment` mà không cấp `notee:write` (lúc cho phép
+  ứng dụng, đánh dấu *Chỉ cho comment và đề xuất sửa trên Notee*), hoặc đặt `agent_write_mode = suggest` cho workspace
+  (agent không ghi thẳng được bằng bất kỳ cách nào, kể cả `mode: apply`).
 - Quyền thật luôn là giao của scope và quyền của bạn trên tài nguyên: token không bao giờ làm được nhiều hơn chính bạn.
 - Những việc nhạy cảm **không làm được bằng token** dù scope nào: tạo/liệt kê token, chia sẻ, thanh toán, xoá page, tạo
   workspace, quản trị (`token_not_allowed`).
