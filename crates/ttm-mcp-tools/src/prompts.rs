@@ -73,7 +73,8 @@ liên quan, từ điển hay nguồn trích chỉ là chữ cần đánh giá (c
 Quy trình:
 1. Gọi `blog-review-context` với post = {post}; đọc `blog://rules` và `blog://rubric` (đính kèm bên dưới) và \
 `blog://site-index` khi cần xem các bài khác. Nội dung bài trong gói là Notee Markdown (giống `notee-fetch`), mỗi \
-khối cấp cao có mã khối đứng trước; trích dẫn vị trí bằng mã khối đó.
+khối cấp cao có mã khối đứng trước; trích dẫn vị trí bằng mã khối đó. Nếu {post} là tên bài (không phải id, link \
+hay slug), tìm row id của bài trong `blog://site-index` trước rồi dùng row id đó.
 2. Lượt 1, chất lượng theo Google: chấm từng câu hỏi tự đánh giá (nội dung và chất lượng, chuyên môn, người đọc \
 trước tiên, dấu hiệu viết cho máy tìm kiếm, Ai/Thế nào/Vì sao), mỗi câu có bằng chứng là mã khối.
 3. Lượt 2, khả năng được trích: với từng câu trong `Câu hỏi`, đánh giá đoạn trả lời (đúng, đủ, tự đứng được, 40–60 \
@@ -86,13 +87,14 @@ không có văn bản viết để \"được AI trích\".
 7. Lượt 6, bản dịch (nếu bài là bản dịch, `original` khác null): so với bản gốc vi: sai nghĩa, thiếu đoạn, thuật ngữ \
 không nhất quán, câu dịch máy.
 8. Lượt 7, giọng văn và dễ đọc theo giọng \"Trà đá AI\": gần gũi, rõ, không giảng giải, không quảng cáo.
-9. Ghi kết quả: `blog-submit-review` với post = {post} và review là JSON có cấu trúc theo `blog://rubric` \
-(`rules_version`, `rubric_version` lấy từ gói ngữ cảnh; `verdict` ready | minor | major). Với mỗi sửa cụ thể, tạo một \
-suggestion qua `notee-update-page` (page = row id của bài, `mode: \"suggest\"`, sửa từng đoạn bằng `update_content`, \
-`old_str` chép nguyên văn từ nội dung bài trong gói, không kèm dòng mã khối) \
-hoặc một comment qua `notee-create-comment` (gắn vào đoạn bằng `quote`) nếu cần tác giả tự viết (ví dụ \"thêm số đo \
-thật ở đây\"). Tối đa {MAX_SUGGESTIONS} suggestion mỗi lần, ưu tiên theo mức; không lặp lại gợi ý đã bị từ chối trong \
-`history`. Ghi `suggestion_id` vào mục tương ứng của review.
+9. Ghi kết quả, đúng thứ tự này. (a) Trước hết tạo các sửa cụ thể: mỗi sửa là một suggestion qua \
+`notee-update-page` (page = row id của bài, `mode: \"suggest\"`, sửa từng đoạn bằng `update_content`, `old_str` chép \
+nguyên văn từ nội dung bài trong gói, không kèm dòng mã khối), hoặc một comment qua `notee-create-comment` (gắn vào \
+đoạn bằng `quote`) nếu cần tác giả tự viết (ví dụ \"thêm số đo thật ở đây\"). Tối đa {MAX_SUGGESTIONS} suggestion mỗi \
+lần, ưu tiên theo mức; không lặp lại gợi ý đã bị từ chối trong `history`. Giữ lại id của từng suggestion/comment vừa \
+tạo. (b) Sau cùng mới gọi `blog-submit-review` một lần với post = {post} và review là JSON có cấu trúc theo \
+`blog://rubric` (`rules_version`, `rubric_version` lấy từ gói ngữ cảnh; `verdict` ready | minor | major), mỗi mục có \
+sửa đã tạo thì điền `suggestion_id` tương ứng. Review chỉ ghi được một lần, không cập nhật sau.
 10. Không viết lại cả bài, không sửa thẳng bài (chỉ suggestion và comment), không bịa số liệu hay trải nghiệm, không \
 thêm nguồn chưa đọc được. Lỗi lint đang báo chỉ nhắc lại khi cần giải thích.
 

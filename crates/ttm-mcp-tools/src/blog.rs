@@ -293,6 +293,8 @@ pub async fn resolve_post<B: Backend + ?Sized>(b: &B, post: &str) -> BackendResu
         return Ok(field(hit, "row_id"));
     }
     let (lang, slug) = lang_and_slug(path.as_deref().unwrap_or(post));
+    // An empty slug (`/`, the home page, `en/`) must not match a draft that has no slug yet.
+    let slug = if slug.is_empty() { "\0".to_string() } else { slug };
     let matches: Vec<&Value> = posts
         .iter()
         .filter(|p| field(p, "slug") == slug && lang.as_ref().is_none_or(|l| field(p, "lang") == *l))
@@ -342,10 +344,9 @@ pub fn resources() -> Vec<Resource> {
 pub async fn read<B: Backend + ?Sized>(b: &B, uri: &str) -> Option<BackendResult<(String, &'static str)>> {
     let versioned = |path: &'static str, header: &'static str, label: &'static str| async move {
         let doc = b.api_text(path, &[]).await?;
-        let text = match doc.header(header) {
-            Some(v) => format!("<!-- {label}: {v} -->\n{}", doc.text),
-            None => doc.text,
-        };
+        // Without the header the line still appears, so the model never takes a version from nowhere.
+        let version = doc.header(header).unwrap_or("unknown");
+        let text = format!("<!-- {label}: {version} -->\n{}", doc.text);
         Ok((text, "text/markdown"))
     };
     Some(match uri {

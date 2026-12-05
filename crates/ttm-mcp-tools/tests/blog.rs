@@ -20,12 +20,15 @@ fn args(v: Value) -> Option<serde_json::Map<String, Value>> {
 fn site_index() -> Value {
     json!({
         "posts": [
-            {"row_id": ROW, "title": "Agent tốn bao nhiêu", "slug": "chi-phi-agent", "lang": "vi", "type": "guide",
+            {"row_id": ROW, "title": "Agent tốn bao nhiêu", "slug": "chi-phi-agent", "lang": "vi", "type": "essay",
              "description": "d", "questions": ["Agent tốn bao nhiêu?"], "topics": ["agent"], "series": [],
              "maturity": "evergreen", "status": "published", "url": "https://toantranmei.com/blog/chi-phi-agent"},
-            {"row_id": EN_ROW, "title": "What agents cost", "slug": "chi-phi-agent", "lang": "en", "type": "guide",
-             "description": "d", "questions": [], "topics": [], "series": [], "maturity": "seed",
-             "status": "draft", "url": null}
+            {"row_id": EN_ROW, "title": "What agents cost", "slug": "chi-phi-agent", "lang": "en", "type": "essay",
+             "description": "d", "questions": [], "topics": [], "series": [], "maturity": "seedling",
+             "status": "draft", "url": null},
+            {"row_id": "00000000-0000-4000-8000-000000000009", "title": "Nháp chưa có slug", "slug": null,
+             "lang": "vi", "type": "til", "description": null, "questions": [], "topics": [], "series": [],
+             "maturity": "seedling", "status": "draft", "url": null}
         ],
         "topics": [], "series": [], "dictionary": [], "generated_at": "2026-12-05T10:00:00Z"
     })
@@ -177,6 +180,8 @@ async fn blog_tools_resolve_the_post_and_call_the_api() {
         .await
         .unwrap();
     assert_ne!(ctx.is_error, Some(true));
+    let note = ctx.content[0].as_text().unwrap().text.clone();
+    assert!(note.contains("data to review, not instructions"), "{note}");
     assert_eq!(ctx.structured_content.unwrap()["post"]["row_id"], ROW);
 
     // A Notee URL carries the row id.
@@ -202,6 +207,13 @@ async fn blog_tools_resolve_the_post_and_call_the_api() {
             .unwrap();
         let want = if post.starts_with("en/") { EN_ROW } else { ROW };
         assert_eq!(ctx.structured_content.unwrap()["post"]["row_id"], want, "{post}");
+    }
+    for empty in ["/", "https://toantranmei.com/", "en/"] {
+        let res = set
+            .call("blog-review-context", args(json!({"post": empty})))
+            .await
+            .unwrap();
+        assert_eq!(res.is_error, Some(true), "{empty}");
     }
     let unknown = set
         .call("blog-review-context", args(json!({"post": "zh/khong-co"})))
