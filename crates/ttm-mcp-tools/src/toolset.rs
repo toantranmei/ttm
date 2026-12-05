@@ -2,13 +2,14 @@
 
 use crate::common::{CallContext, ToolFailure, ToolResult};
 use crate::{
-    Backend, confirm, factory, factory_admin, factory_read, notee, notee_suggest, notee_write, workspace,
+    Backend, blog, confirm, factory, factory_admin, factory_read, notee, notee_suggest, notee_write, prompts,
+    workspace,
 };
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
-    ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, ServerCapabilities, ServerConfig,
-    Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
+    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, Prompt, ReadResourceRequestParams, ReadResourceResponse,
+    ReadResourceResult, Resource, ResourceContents, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -23,6 +24,9 @@ pub enum Toolset {
     Factory,
     /// Configuration changes with two-step confirmation (`factory:admin`). Never for an agent running a job.
     Admin,
+    /// Blog review tools, resources and the `review-blog-post` prompt of toantranmei.com (owner only). Not part of
+    /// [`Toolsets::all`]: ask for it (`--toolsets notee,blog`), or add it with [`Toolsets::with`].
+    Blog,
 }
 
 impl std::str::FromStr for Toolset {
@@ -33,8 +37,9 @@ impl std::str::FromStr for Toolset {
             "notee" | "notes" => Ok(Toolset::Notee),
             "factory" => Ok(Toolset::Factory),
             "admin" => Ok(Toolset::Admin),
+            "blog" => Ok(Toolset::Blog),
             other => Err(format!(
-                "unknown toolset `{other}` (expected workspace, notee, factory, admin)"
+                "unknown toolset `{other}` (expected workspace, notee, factory, admin, blog)"
             )),
         }
     }
@@ -52,6 +57,14 @@ impl Toolsets {
             Toolset::Factory,
             Toolset::Admin,
         ])
+    }
+
+    /// The same with `set` (the hosted server adds `blog` for the owner).
+    pub fn with(mut self, set: Toolset) -> Self {
+        if !self.0.contains(&set) {
+            self.0.push(set);
+        }
+        self
     }
 
     /// The same without `set` (`workspace` stays).
@@ -259,6 +272,9 @@ impl<B: Backend> ToolSet<B> {
             tools.extend(factory_admin::tools());
             tools.extend(confirm::tools());
         }
+        if self.toolsets.contains(Toolset::Blog) {
+            tools.extend(blog::tools());
+        }
         tools
     }
 
@@ -408,6 +424,9 @@ impl<B: Backend> ToolSet<B> {
             }
             return notee_write::call(backend, name, args, ctx).await;
         }
+        if name.starts_with("blog-") {
+            return blog::call(backend, name, args).await;
+        }
         if name.starts_with("factory-") {
             if let Some(result) = factory::call(backend, name, args.clone()).await {
                 return Some(result);
@@ -426,22 +445,69 @@ impl<B: Backend> ToolSet<B> {
         None
     }
 
-    /// MCP resources: the Notee Markdown spec (when Notee is on).
+    /// MCP resources: the Notee Markdown spec (when Notee is on), the blog rules, rubric and site index (when Blog is).
     pub fn resources(&self) -> Vec<Resource> {
-        if !self.toolsets.contains(Toolset::Notee) {
-            return vec![];
+        let mut out = vec![];
+        if self.toolsets.contains(Toolset::Notee) {
+            out.push(
+                Resource::new(notee::SPEC_URI, "notee-markdown")
+                    .with_title("Notee-flavored Markdown")
+                    .with_description("How Notee pages are written as Markdown: tags for callouts, toggles, columns, mentions, databases.")
+                    .with_mime_type("text/markdown"),
+            );
         }
-        vec![
-            Resource::new(notee::SPEC_URI, "notee-markdown")
-                .with_title("Notee-flavored Markdown")
-                .with_description("How Notee pages are written as Markdown: tags for callouts, toggles, columns, mentions, databases.")
-                .with_mime_type("text/markdown"),
-        ]
+        if self.toolsets.contains(Toolset::Blog) {
+            out.extend(blog::resources());
+        }
+        out
     }
 
+    /// The static resources (the Notee spec); see [`ToolSet::read_text`] for every resource.
     pub fn read(&self, uri: &str) -> Option<String> {
         (uri == notee::SPEC_URI && self.toolsets.contains(Toolset::Notee))
             .then(|| notee::SPEC_MARKDOWN.to_string())
+    }
+
+    /// Any resource of the enabled toolsets as `(text, mime type)`; blog resources are fetched from the backend.
+    pub async fn read_text(&self, uri: &str) -> Result<(String, String), ErrorData> {
+        if let Some(text) = self.read(uri) {
+            return Ok((text, "text/markdown".into()));
+        }
+        if self.toolsets.contains(Toolset::Blog)
+            && let Some(result) = blog::read(self.backend.as_ref(), uri).await
+        {
+            return result
+                .map(|(text, mime)| (text, mime.to_string()))
+                .map_err(|err| ErrorData::internal_error(err.to_string(), None));
+        }
+        Err(ErrorData::resource_not_found(
+            format!("unknown resource {uri}"),
+            None,
+        ))
+    }
+
+    /// MCP prompts of the enabled toolsets (`review-blog-post` with Blog).
+    pub fn prompts(&self) -> Vec<Prompt> {
+        if self.toolsets.contains(Toolset::Blog) {
+            prompts::blog_prompts()
+        } else {
+            vec![]
+        }
+    }
+
+    /// Renders a prompt (also used by tests without a transport).
+    pub async fn prompt(
+        &self,
+        name: &str,
+        arguments: Option<serde_json::Map<String, serde_json::Value>>,
+    ) -> Result<GetPromptResult, ErrorData> {
+        if !self.prompts().iter().any(|p| p.name == name) {
+            return Err(ErrorData::invalid_params(
+                format!("unknown prompt `{name}`"),
+                None,
+            ));
+        }
+        prompts::get(self.backend.as_ref(), name, arguments).await
     }
 }
 
@@ -459,16 +525,29 @@ impl<B: Backend> ServerHandler for ToolSet<B> {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        match self.read(&request.uri) {
-            Some(text) => Ok(ReadResourceResult::new(vec![
-                ResourceContents::text(text, request.uri.clone()).with_mime_type("text/markdown"),
-            ])
-            .into()),
-            None => Err(ErrorData::resource_not_found(
-                format!("unknown resource {}", request.uri),
-                None,
-            )),
-        }
+        let (text, mime) = self.read_text(&request.uri).await?;
+        Ok(ReadResourceResult::new(vec![
+            ResourceContents::text(text, request.uri.clone()).with_mime_type(mime),
+        ])
+        .into())
+    }
+
+    async fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, ErrorData> {
+        Ok(ListPromptsResult::with_all_items(self.prompts()))
+    }
+
+    async fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetPromptResponse, ErrorData> {
+        self.prompt(&request.name, request.arguments)
+            .await
+            .map(Into::into)
     }
 
     fn get_info(&self) -> ServerConfig {
@@ -476,6 +555,7 @@ impl<B: Backend> ServerHandler for ToolSet<B> {
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_resources()
+                .enable_prompts()
                 .build(),
         )
         .with_server_info(Implementation::new(

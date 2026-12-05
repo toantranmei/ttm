@@ -222,6 +222,12 @@ pub trait Backend: Send + Sync + 'static {
         Err(BackendError::unsupported("this tool"))
     }
 
+    /// `GET` of an `/api/v1` document that is not JSON (`/blog/rules` is Markdown): the body as text and the response
+    /// headers, names in lower case (`x-rules-version`).
+    async fn api_text(&self, _path: &str, _query: &[(String, String)]) -> BackendResult<TextDoc> {
+        Err(BackendError::unsupported("this resource"))
+    }
+
     /// The job this backend serves, if any. A backend with a `run_id` never exposes the `admin` toolset.
     fn factory_scope(&self) -> FactoryScope {
         FactoryScope::default()
@@ -247,6 +253,23 @@ pub trait Backend: Send + Sync + 'static {
             }),
             Err(err) => Err(err),
         }
+    }
+}
+
+/// A text document of the API ([`Backend::api_text`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextDoc {
+    pub text: String,
+    /// Response headers, names in lower case.
+    pub headers: Vec<(String, String)>,
+}
+
+impl TextDoc {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -524,6 +547,21 @@ impl Backend for HttpBackend {
             .client
             .json::<Value>(method, path, &query, body.map(ttm_api::client::Body::Json))
             .await?)
+    }
+
+    async fn api_text(&self, path: &str, query: &[(String, String)]) -> BackendResult<TextDoc> {
+        let query: Vec<(&str, String)> = query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+        let response = self.client.send(reqwest::Method::GET, path, &query, None).await?;
+        let headers = response
+            .headers()
+            .iter()
+            .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_string())))
+            .collect();
+        let text = response
+            .text()
+            .await
+            .map_err(|e| BackendError::new("decode", format!("cannot read {path}: {e}")))?;
+        Ok(TextDoc { text, headers })
     }
 
     fn factory_scope(&self) -> FactoryScope {
